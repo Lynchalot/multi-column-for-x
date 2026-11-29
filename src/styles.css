@@ -139,9 +139,10 @@ html.xmc-acting #layers { opacity: 0 !important; pointer-events: none !important
 
 
 /* ---- (X) sidebar look ---- */
-html.xmc-navfont-normal header[role="banner"] nav a span { font-weight: 400 !important; }
-html.xmc-navdens-compact header[role="banner"] nav a > div { padding-top: 5px !important; padding-bottom: 5px !important; }
-html.xmc-navdens-comfortable header[role="banner"] nav a > div { padding-top: 16px !important; padding-bottom: 16px !important; }
+/* (each rule names the still copy too, #xmc-navfreeze: it has no role and no test ids, and without these it is laid out differently from the menu it stands in for) */
+html.xmc-navfont-normal header[role="banner"] nav a span, html.xmc-navfont-normal #xmc-navfreeze nav a span { font-weight: 400 !important; }
+html.xmc-navdens-compact header[role="banner"] nav a > div, html.xmc-navdens-compact #xmc-navfreeze nav a > div { padding-top: 5px !important; padding-bottom: 5px !important; }
+html.xmc-navdens-comfortable header[role="banner"] nav a > div, html.xmc-navdens-comfortable #xmc-navfreeze nav a > div { padding-top: 16px !important; padding-bottom: 16px !important; }
 
 /* ---- (X) side boxes and drawers ---- */
 html.xmc-hideTrending [data-testid="sidebarColumn"] :is([aria-label="Trending"], [aria-label="Timeline: Trending now"], [aria-label*="What\2019s happening"], [aria-label="What's happening"]),
@@ -215,7 +216,7 @@ html.xmc-on::-webkit-scrollbar, html.xmc-on body::-webkit-scrollbar { display: n
 
 /* X's right-hand sidebar is kept (pinned by the extension); this setting hides it */
 html.xmc-on.xmc-hideSidebar [data-testid="sidebarColumn"] { display: none !important; }
-html.xmc-hideTweetButton [data-testid="SideNav_NewTweet_Button"] { display: none !important; }
+html.xmc-hideTweetButton [data-testid="SideNav_NewTweet_Button"], html.xmc-hideTweetButton #xmc-navfreeze [data-xmc-tid="SideNav_NewTweet_Button"] { display: none !important; }
 
 /* an open Grok or Chat panel is on top of everything of ours that is not a message (the viewer, the toast and the settings are above it) */
 html.xmc-drawer-up #layers, html.xmc-layers-up #layers { z-index: 40 !important; }

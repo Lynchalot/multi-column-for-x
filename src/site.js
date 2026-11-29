@@ -349,7 +349,7 @@ var XMCSite = (function () {
   const cssString = (s) => String(s).replace(/[\\"]/g, '\\$&');
   // sidebar entries the person chose to hide, by their link (the list comes from what the sidebar actually shows)
   function navCss(keys) {
-    return keys.map((k) => `html header[role="banner"] a[href="${cssString(k)}"] { display: none !important; }`).join('\n');
+    return keys.map((k) => `html header[role="banner"] a[href="${cssString(k)}"], html #xmc-navfreeze a[href="${cssString(k)}"] { display: none !important; }`).join('\n'); // (the second is the still copy of the menu)
   }
 
   function apply(s) {

@@ -3440,6 +3440,32 @@ browserTest('with Bookmarks, Likes and Lists added, X rebuilding its menu while 
   });
 }, 90000);
 
+for (const [what, settings] of [
+  ['Compact spacing, Normal weight and a hidden entry', { navDensity: 'compact', navFont: 'normal', hiddenNav: ['/explore'] }],
+  ['Roomy spacing and no Post button', { navDensity: 'comfortable', hideTweetButton: true }],
+]) {
+  browserTest('the still copy of the menu is laid out as the menu is, with ' + what, async (e) => {
+    const h = await e.open('/home/', { width: 1500, height: 850, settings: Object.assign({ v: 10, commentsIn: 'card', hintSeen: true, leftPanel: 'full' }, settings) });
+    await checked(h, async () => {
+      const { page } = h;
+      await e.ready(page);
+      await page.waitForTimeout(1200);
+      await page.waitForSelector('header[role="banner"][data-xmc-style]');
+      await page.evaluate(() => { document.querySelector('header[role="banner"] nav').style.fontWeight = '700'; }); // (X draws its menu bold: the stand-in does not)
+      await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue().catch(() => {}); });
+      await page.evaluate(() => { const card = [...document.querySelectorAll('.xmc-card')].find((c) => c.querySelector('[data-act="reply"]')); card.querySelector('[data-act="reply"]').click(); });
+      await page.waitForSelector('#xmc-navfreeze', { timeout: 5000 });
+      const r = await page.evaluate(() => {
+        const draw = (menu, post) => [...menu.querySelectorAll('nav a[href]'), menu.querySelector(post)].map((a) => { const b = a.getBoundingClientRect(), cs = getComputedStyle(a), span = a.querySelector('span'); return [a.getAttribute('href'), Math.round(b.top), Math.round(b.height), cs.display, span ? getComputedStyle(span).fontWeight : ''].join(' '); });
+        const copy = document.getElementById('xmc-navfreeze');
+        return copy && { real: draw(document.querySelector('header[role="banner"]'), '[data-testid="SideNav_NewTweet_Button"]'), copy: draw(copy, '[data-xmc-tid="SideNav_NewTweet_Button"]') };
+      });
+      assert.ok(r, 'the still copy was still up');
+      assert.deepEqual(r.copy, r.real);
+    });
+  }, 90000);
+}
+
 browserTest('X building its menu or sidebar again is never drawn unpinned, blank or without our entries: not at all when it takes the old one\'s place, and for one or two frames at most when it comes with a whole new branch of the page', async (e) => {
   const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true, leftPanel: 'full', navBookmarks: true, navLikes: true, navLists: true } });
   await checked(h, async () => {
