@@ -6783,3 +6783,20 @@ browserTest('Following and a List’s members: "Doesn’t follow you back" on Fo
     assert.match(await page.locator('.xmc-person', { hasText: /@person3(?!\d)/ }).innerText(), /Following/);
   });
 }, 90000);
+
+browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op): the columns, the Columns button and the pinned menu and sidebar come up', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    assert.equal(await page.evaluate(() => !!document.querySelector('header[role="banner"]') || !!document.querySelector('[data-testid="SideNav_NewTweet_Button"]:not(#sidebar-compose-post)')), false, 'the stand-in is the new X');
+    await e.ready(page);
+    await page.waitForFunction(() => {
+      const nav = document.querySelector('[data-xmc-bar="nav"]'), sd = document.querySelector('[data-testid="sidebarColumn"]'), pill = document.getElementById('xmc-pill');
+      return document.documentElement.classList.contains('xmc-on') && nav && nav.contains(document.querySelector('nav[aria-label="Primary"]')) && nav.dataset.xmcStyle !== undefined && sd && sd.querySelector('aside') && sd.dataset.xmcStyle !== undefined
+        && pill && pill.isConnected && pill.previousElementSibling && pill.previousElementSibling.id === 'sidebar-compose-post';
+    }, null, { timeout: 8000 });
+    assert.equal(await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).off), '');
+    await page.click('#xmc-pill'); // and the button still turns them off
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 4000 });
+  });
+}, 60000);

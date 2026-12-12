@@ -51,7 +51,7 @@ const newer=()=> window.__pick==='popular'?1000: window.__pick==='photos'?2000:0
 async function load(first){ if(loading) return; loading=true;
   const v={count:20}; if(!first&&cursor) v.cursor=cursor; if(newer()) v.newer=newer();
   if(window.__delay) await new Promise(r=>setTimeout(r,window.__delay));
-  const r=await fetch('/i/api/graphql/abc/'+feed,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({variables:v,queryId:'abc'})});
+  const r=await fetch((window.__gql||'/i/api/graphql/')+'abc/'+feed,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({variables:v,queryId:'abc'})});
   if(!r.ok){ errored=true; loading=false; if(!window.__noErrCell) showError(); return; } const j=await r.json();
   const ents=(j.data.home?j.data.home.home_timeline_urt:j.data.user.result.timeline.timeline).instructions[0].entries; if(first){items=[];done=false}
   cursor=null; for(const e of ents){ if(e.entryId.startsWith('cursor-bottom')) cursor=e.content.value; else if(!e.entryId.startsWith('promoted')) items.push(e.entryId.replace('tweet-','')); else items.push('ad'); }
@@ -85,10 +85,10 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-testid$="-subscribeicon"]'); if(!b||b.closest('#xmc-root')||e.__direct) return; window.__subscribeOpened=(window.__subscribeOpened||0)+1; });
 window.__dropHeader=()=>{ const col=document.querySelector('[data-testid="primaryColumn"]'), hdr=col.firstElementChild, html=hdr.outerHTML; hdr.remove(); setTimeout(()=>{ const t=document.createElement('template'); t.innerHTML=html.replace(/<div /g,()=>'<div id="id__'+Math.random().toString(36).slice(2,8)+'" '); col.prepend(t.content.firstElementChild); },400); }; /* X walked away from its header and built it again: new ids */
 function xlate(b){ window.__xl=(window.__xl||0)+1; const art=b.closest('article'); const tt=art.querySelector('[data-testid="tweetText"]'); setTimeout(()=>{ tt.textContent=(window.__xlFrench?'Traduit : ':'Translated: ')+tt.textContent; b.parentElement.remove(); if(window.__xlReal){ const s=document.createElement('div'); s.innerHTML='<span>Translated from Spanish</span><span>Show original</span>'; tt.before(s); return; } const s=document.createElement('div'); s.textContent=window.__xlFrench?'Traduit du japonais \u00b7 Afficher l\u2019original':'Translated from Japanese \u00b7 Show original'; art.append(s); },300); }
-function showRoute(){ const m=/\\/status\\/(\\d+)$/.exec(location.pathname); if(m){ showPost(m[1]); fetch('/i/api/graphql/x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:m[1]}))); } else if(!/compose/.test(location.pathname)){ pv.style.display='none'; pv.innerHTML=''; list.style.display=''; } }
-list.addEventListener('click',e=>{ const a=e.target.closest('a[href^="/user/status/"]'); if(!a) return; e.preventDefault(); if(window.__ignoreLinks>0){ window.__ignored=(window.__ignored||0)+1; return; } const id=a.getAttribute('href').split('/').pop(); history.pushState({}, '', '/home/user/status/'+id); window.peeked=(window.peeked||[]).concat(id); showPost(id); fetch('/i/api/graphql/x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id}))); });
+function showRoute(){ const m=/\\/status\\/(\\d+)$/.exec(location.pathname); if(m){ showPost(m[1]); fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:m[1]}))); } else if(!/compose/.test(location.pathname)){ pv.style.display='none'; pv.innerHTML=''; list.style.display=''; } }
+list.addEventListener('click',e=>{ const a=e.target.closest('a[href^="/user/status/"]'); if(!a) return; e.preventDefault(); if(window.__ignoreLinks>0){ window.__ignored=(window.__ignored||0)+1; return; } const id=a.getAttribute('href').split('/').pop(); history.pushState({}, '', '/home/user/status/'+id); window.peeked=(window.peeked||[]).concat(id); showPost(id); fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id}))); });
 window.addEventListener('popstate',()=>{ window.backs=(window.backs||0)+1; showRoute(); });
-addEventListener('scroll',()=>{ if(window.__noPages||pv.style.display==='none'||performance.now()-(window.__pvAt||0)<600||!/\\/status\\/\\d+$/.test(location.pathname)||window.__pgBusy) return; if(scrollY+innerHeight<document.documentElement.scrollHeight-700) return; const id=location.pathname.split('/').pop(); const n=(window.__pg[id]||1)+1; if(n>3) return; if(window.__needButton){ if(!pv.querySelector('#seeall')){ const c=document.createElement('div'); c.setAttribute('data-testid','cellInnerDiv'); c.innerHTML='<div id="seeall" role="button" tabindex="0">See all comments</div>'; pv.append(c); c.firstChild.onclick=()=>{ window.__btn=(window.__btn||0)+1; c.remove(); const m=(window.__pg[id]||1)+1; window.__pg[id]=m; fetch('/i/api/graphql/x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id,cursor:'P'+m}))); }; } return; } window.__pg[id]=n; window.__pgBusy=true; fetch('/i/api/graphql/x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id,cursor:'P'+n}))).finally(()=>{ window.__pgBusy=false; }); });
+addEventListener('scroll',()=>{ if(window.__noPages||pv.style.display==='none'||performance.now()-(window.__pvAt||0)<600||!/\\/status\\/\\d+$/.test(location.pathname)||window.__pgBusy) return; if(scrollY+innerHeight<document.documentElement.scrollHeight-700) return; const id=location.pathname.split('/').pop(); const n=(window.__pg[id]||1)+1; if(n>3) return; if(window.__needButton){ if(!pv.querySelector('#seeall')){ const c=document.createElement('div'); c.setAttribute('data-testid','cellInnerDiv'); c.innerHTML='<div id="seeall" role="button" tabindex="0">See all comments</div>'; pv.append(c); c.firstChild.onclick=()=>{ window.__btn=(window.__btn||0)+1; c.remove(); const m=(window.__pg[id]||1)+1; window.__pg[id]=m; fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id,cursor:'P'+m}))); }; } return; } window.__pg[id]=n; window.__pgBusy=true; fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id,cursor:'P'+n}))).finally(()=>{ window.__pgBusy=false; }); });
 addEventListener('scroll',render); setInterval(render,150);
 function select(i){ loading=false; cursor=null; done=false; CFG.tabs.forEach((t,k)=>{ const el=document.getElementById('t'+k); el.setAttribute('aria-selected', k===i?'true':'false'); el.firstChild.style.fontWeight = k===i?'700':'500'; }); feed=CFG.tabs[i].feed; window.scrollTo(0,0); load(true); }
 function openDrop(){ const d=CFG.dropdown, l=document.getElementById('layers'); l.innerHTML=''; const m=document.createElement('div'); m.setAttribute('role','menu'); m.style.cssText='position:fixed;left:50%;bottom:40px;background:#000;border:1px solid #333;padding:8px'; window.__menuOpened=(window.__menuOpened||0)+1;
@@ -100,7 +100,7 @@ function openDrop(){ const d=CFG.dropdown, l=document.getElementById('layers'); 
 window.addEventListener('pointerdown',(e)=>{ if(window.__strict && !e.target.closest('[role=menu]')){ document.getElementById('layers').innerHTML=''; window.__strictClosed=(window.__strictClosed||0)+1; } },true);
 CFG.tabs.forEach((t,i)=>{ document.getElementById('t'+i).onclick=()=>{ const sel=document.getElementById('t'+i).getAttribute('aria-selected')==='true'; if(CFG.dropdown && CFG.dropdown.tab===i && sel) openDrop(); else select(i); }; });
 { const fb=document.querySelector('[data-testid$="-unfollow"]'); if(fb) fb.addEventListener('click',()=>{ window.__unfollowPressed=(window.__unfollowPressed||0)+1; }); }
-if(CFG.meta) fetch('/i/api/graphql/abc/'+CFG.meta+'?variables='+encodeURIComponent(JSON.stringify({listId:'123'})));
+if(CFG.meta) fetch((window.__gql||'/i/api/graphql/')+'abc/'+CFG.meta+'?variables='+encodeURIComponent(JSON.stringify({listId:'123'})));
 if(CFG.load!==false) load(true);
 </script>`;
   return shell(cfg.title || 'Home / X', body, script);
@@ -116,7 +116,7 @@ function postPage(id) {
 window.__actions=[]; const liked=new Set();
 function tog(id,btn){ if(liked.has(id)){liked.delete(id);btn.dataset.testid='like'}else{liked.add(id);btn.dataset.testid='unlike'} btn.setAttribute('data-testid',btn.dataset.testid); __actions.push('like:'+id); }
 function openComposer(id){ __actions.push('reply:'+id); history.pushState({}, '', '/compose/post'); mountComposer(document.getElementById('layers'), id); }
-fetch('/i/api/graphql/x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:'${id}'})));</script>`;
+fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:'${id}'})));</script>`;
   return shell('Post / X', body, script);
 }
 
@@ -151,4 +151,16 @@ function pageFor(path) {
   return null;
 }
 
-module.exports = { pageFor };
+// The new X (seen 2026-12 in the owner's Zen; ?newx=1): no <header role=banner> and almost no test ids. The menu is nav[aria-label="Primary"] in
+// plain boxes, the Post button a#sidebar-compose-post, the timeline in <main>, the right panel an <aside>, and the data comes from /graphql/ID/Op
+// (api.x.com on real X) instead of /i/api/graphql/ID/Op. Run before the page's own scripts, as if X had built it so.
+const NEWX = `<script>(()=>{ window.__gql='/graphql/';
+const swap=(el,tag)=>{ const n=document.createElement(tag); for(const a of el.attributes) n.setAttribute(a.name,a.value); n.append(...el.childNodes); el.replaceWith(n); return n; };
+const bar=swap(document.querySelector('header[role="banner"]'),'div'); bar.removeAttribute('role');
+bar.querySelector('nav').setAttribute('aria-label','Primary');
+for(const [id,attrs] of [['SideNav_NewTweet_Button',{id:'sidebar-compose-post','aria-label':'Post'}],['AppTabBar_Home_Link',{'aria-label':'Home'}],['AppTabBar_Profile_Link',{'aria-label':'Profile'}],['SideNav_AccountSwitcher_Button',{}]]){ const e=document.querySelector('[data-testid="'+id+'"]'); if(!e) continue; e.removeAttribute('data-testid'); for(const k in attrs) e.setAttribute(k,attrs[k]); }
+const pc=document.querySelector('[data-testid="primaryColumn"]'); if(pc){ const m=swap(pc,'main'); m.removeAttribute('data-testid'); m.style.display='block'; }
+const sd=document.querySelector('[data-testid="sidebarColumn"]'); if(sd){ sd.removeAttribute('data-testid'); const a=document.createElement('aside'); a.append(...sd.childNodes); sd.append(a); }
+})();</script>`;
+
+module.exports = { pageFor, NEWX };

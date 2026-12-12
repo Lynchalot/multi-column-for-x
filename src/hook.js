@@ -17,7 +17,7 @@
   try {
     if (window.localStorage.getItem('xmcVeil') === window.location.pathname) {
       const st = document.createElement('style');
-      st.textContent = 'html.xmc-veil [data-testid="primaryColumn"], html.xmc-veil [data-testid="sidebarColumn"], html.xmc-veil header[role="banner"] { visibility: hidden !important; }';
+      st.textContent = 'html.xmc-veil [data-testid="primaryColumn"], html.xmc-veil [data-testid="sidebarColumn"], html.xmc-veil :is(header[role="banner"], [data-xmc-bar="nav"]) { visibility: hidden !important; }';
       document.documentElement.append(st);
       document.documentElement.classList.add('xmc-veil');
       setTimeout(() => document.documentElement.classList.remove('xmc-veil'), 6000);
@@ -36,7 +36,7 @@
     }
   } catch { /* storage blocked: no early colour */ }
 
-  const GRAPHQL = /\/i\/api\/graphql\/[^/]+\/[A-Za-z0-9_]+/;
+  const GRAPHQL = /\/graphql\/[^/?]+\/[A-Za-z0-9_]+/; // (x.com/i/api/graphql/ID/Op on the old X; api.x.com/graphql/ID/Op on the new one, seen 2026-12)
   const KEEP = 6; // the extension script loads a little later; remember recent responses so it can catch up
   const recent = [];
 

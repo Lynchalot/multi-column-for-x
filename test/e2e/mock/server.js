@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { makeApi } = require('./api.js');
-const { pageFor } = require('./pages.js');
+const { pageFor, NEWX } = require('./pages.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const TYPES = { '.js': 'application/javascript; charset=utf-8', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.png': 'image/png' };
@@ -33,7 +33,7 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
   const handler = (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
-    const gql = /^\/i\/api\/graphql\/[^/]+\/(\w+)/.exec(u.pathname);
+    const gql = /^(?:\/i\/api)?\/graphql\/[^/]+\/(\w+)/.exec(u.pathname); // (the new X asks /graphql/ID/Op: ?newx=1)
     if (gql) {
       const finish = (vars) => send(200, 'application/json', JSON.stringify(api.respond(gql[1], vars)));
       if (req.method === 'POST') {
@@ -58,6 +58,7 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
     }
     if (u.pathname === '/favicon.ico') return send(204, 'image/x-icon', '');
     let html = pageFor(u.pathname);
+    if (html && u.searchParams.get('newx') === '1') html = html.replace('<div id="layers"></div>', '<div id="layers"></div>' + NEWX);
     if (html && bare) html = html.replace(/<script src="\/ext\/src\/[^"]+"><\/script>/g, '').replace('<link rel="stylesheet" href="/ext/src/styles.css">', '');
     if (html && cspHeader) res.setHeader('Content-Security-Policy', cspHeader);
     return html ? send(200, 'text/html; charset=utf-8', html) : send(404, 'text/plain', 'not found');

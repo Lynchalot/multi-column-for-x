@@ -140,9 +140,9 @@ html.xmc-acting #layers { opacity: 0 !important; pointer-events: none !important
 
 /* ---- (X) sidebar look ---- */
 /* (each rule names the still copy too, #xmc-navfreeze: it has no role and no test ids, and without these it is laid out differently from the menu it stands in for) */
-html.xmc-navfont-normal header[role="banner"] nav a span, html.xmc-navfont-normal #xmc-navfreeze nav a span { font-weight: 400 !important; }
-html.xmc-navdens-compact header[role="banner"] nav a > div, html.xmc-navdens-compact #xmc-navfreeze nav a > div { padding-top: 5px !important; padding-bottom: 5px !important; }
-html.xmc-navdens-comfortable header[role="banner"] nav a > div, html.xmc-navdens-comfortable #xmc-navfreeze nav a > div { padding-top: 16px !important; padding-bottom: 16px !important; }
+html.xmc-navfont-normal :is(header[role="banner"], [data-xmc-bar="nav"]) nav a span, html.xmc-navfont-normal #xmc-navfreeze nav a span { font-weight: 400 !important; }
+html.xmc-navdens-compact :is(header[role="banner"], [data-xmc-bar="nav"]) nav a > div, html.xmc-navdens-compact #xmc-navfreeze nav a > div { padding-top: 5px !important; padding-bottom: 5px !important; }
+html.xmc-navdens-comfortable :is(header[role="banner"], [data-xmc-bar="nav"]) nav a > div, html.xmc-navdens-comfortable #xmc-navfreeze nav a > div { padding-top: 16px !important; padding-bottom: 16px !important; }
 
 /* ---- (X) side boxes and drawers ---- */
 html.xmc-hideTrending [data-testid="sidebarColumn"] :is([aria-label="Trending"], [aria-label="Timeline: Trending now"], [aria-label*="What\2019s happening"], [aria-label="What's happening"]),
@@ -462,13 +462,13 @@ html.xmc-on [data-testid="sidebarColumn"] [style*="sticky"] { position: static !
 
 /* While X's page is being driven (or rebuilds its sidebars), a sidebar that isn't ours yet must not show where X put it */
 html.xmc-on.xmc-pinside [data-testid="sidebarColumn"]:not([data-xmc-style]) { visibility: hidden !important; }
-html.xmc-on.xmc-pinnav header[role="banner"]:not([data-xmc-style]) { visibility: hidden !important; }
+html.xmc-on.xmc-pinnav :is(header[role="banner"], [data-xmc-bar="nav"]):not([data-xmc-style]) { visibility: hidden !important; }
 /* and a menu or sidebar that X has just built (it has no pin yet) starts an animation that does nothing to look at: the script hears of it
    (animationstart, main.js) before the next frame is drawn and pins it then, not at its next pass up to a tenth of a second later */
 @keyframes xmc-newbar { from { outline-offset: 0; } to { outline-offset: 0.01px; } }
-html.xmc-on.xmc-pinnav header[role="banner"]:not([data-xmc-style]), html.xmc-on.xmc-pinside [data-testid="sidebarColumn"]:not([data-xmc-style]) { animation: xmc-newbar 0.05s; }
+html.xmc-on.xmc-pinnav :is(header[role="banner"], [data-xmc-bar="nav"]):not([data-xmc-style]), html.xmc-on.xmc-pinside [data-testid="sidebarColumn"]:not([data-xmc-style]) { animation: xmc-newbar 0.05s; }
 /* the still copy of the sidebar is showing: no real sidebar (including one X has just built) may show through */
-html.xmc-frozen [data-testid="sidebarColumn"], html.xmc-frozen header[role="banner"] { visibility: hidden !important; }
+html.xmc-frozen [data-testid="sidebarColumn"], html.xmc-frozen :is(header[role="banner"], [data-xmc-bar="nav"]) { visibility: hidden !important; }
 html.xmc-frozen #xmc-sidefreeze, html.xmc-frozen #xmc-navfreeze { visibility: visible !important; }
 
 html.xmc-on [data-testid="sidebarColumn"] [style*="translate"] { transform: none !important; }
@@ -554,7 +554,7 @@ html.xmc-nsfw-show .xmc-rmedias .xmc-reveal { display: none !important; }
 /* start-up, once per page load: the menu, sidebar and top bar fade in as X's page is let through, then the columns settle in one after
    another, a little apart. 0.1 s each, opacity and transform only (nothing is laid out again). main.js adds xmc-boot and xmc-first, and takes them off. */
 @keyframes xmc-settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-html.xmc-boot header[role="banner"], html.xmc-boot [data-testid="sidebarColumn"], html.xmc-boot #xmc-root .xmc-bar { animation: xmc-fade .1s ease-out both; }
+html.xmc-boot :is(header[role="banner"], [data-xmc-bar="nav"]), html.xmc-boot [data-testid="sidebarColumn"], html.xmc-boot #xmc-root .xmc-bar { animation: xmc-fade .1s ease-out both; }
 .xmc-cols.xmc-enter.xmc-first { animation: none; }
 .xmc-cols.xmc-first .xmc-col { animation: xmc-settle .1s cubic-bezier(.2, .7, .2, 1) both; }
 .xmc-cols.xmc-first .xmc-col:nth-child(2) { animation-delay: 12ms; }
@@ -563,7 +563,7 @@ html.xmc-boot header[role="banner"], html.xmc-boot [data-testid="sidebarColumn"]
 .xmc-cols.xmc-first .xmc-col:nth-child(5) { animation-delay: 48ms; }
 .xmc-cols.xmc-first .xmc-col:nth-child(n+6) { animation-delay: 60ms; }
 @media (prefers-reduced-motion: reduce) {
-  html.xmc-boot header[role="banner"], html.xmc-boot [data-testid="sidebarColumn"], html.xmc-boot #xmc-root .xmc-bar, .xmc-cols.xmc-first .xmc-col { animation: none; }
+  html.xmc-boot :is(header[role="banner"], [data-xmc-bar="nav"]), html.xmc-boot [data-testid="sidebarColumn"], html.xmc-boot #xmc-root .xmc-bar, .xmc-cols.xmc-first .xmc-col { animation: none; }
   .xmc-cols.xmc-enter, .xmc-replies, .xmc-thread-list, .xmc-profile, #xmc-lightbox, #xmc-lightbox img, .xmc-act.xmc-bump svg { animation: none; }
   .xmc-media.sensitive img, .xmc-media.sensitive video, .xmc-rmedias.sensitive img, .xmc-card { transition: none; }
 }
@@ -732,7 +732,7 @@ html.xmc-themed .xmc-vimlegend :is(.kl-head, .kl-foot) { color: var(--xmc-muted)
 .xmc-rviews { margin-left: auto; font-size: calc(12px * var(--xmc-ts, 1)); }
 
 /* while X's hidden page is busy for us, nothing of its own may show, whether or not our pins are on yet */
-html.xmc-on.xmc-peeking [data-testid="sidebarColumn"]:not([data-xmc-style]), html.xmc-on.xmc-peeking header[role="banner"]:not([data-xmc-style]) { visibility: hidden !important; }
+html.xmc-on.xmc-peeking [data-testid="sidebarColumn"]:not([data-xmc-style]), html.xmc-on.xmc-peeking :is(header[role="banner"], [data-xmc-bar="nav"]):not([data-xmc-style]) { visibility: hidden !important; }
 
 /* an open post (or comment) sits over everything, X's pinned menu and sidebar included */
 #xmc-root:has(> .xmc-view) { z-index: 20; }
@@ -818,15 +818,15 @@ a[data-xmc-nav]:hover > div, a[data-xmc-nav]:focus-visible > div { background-co
 /* the columns' edges slide with the panels */
 html.xmc-panelanim #xmc-root { transition: left .28s var(--xmc-ease), right .28s var(--xmc-ease); }
 /* left: the names of the menu fade and fold away (only a link that has an icon and then a name: X's own, and the ones added here) */
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]),
-html.xmc-panelanim :is(header[role="banner"], #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { max-width: 260px; overflow: hidden; }
-html.xmc-panelanim :is(header[role="banner"], #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { transition: max-width .28s var(--xmc-ease), opacity .24s ease, margin .28s var(--xmc-ease); }
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { max-width: 0 !important; opacity: 0 !important; margin-left: 0 !important; margin-right: 0 !important; }
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) :is([data-testid="SideNav_AccountSwitcher_Button"], [data-xmc-tid="SideNav_AccountSwitcher_Button"]) > div:not(:first-child) { display: none !important; }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]),
+html.xmc-panelanim :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { max-width: 260px; overflow: hidden; }
+html.xmc-panelanim :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { transition: max-width .28s var(--xmc-ease), opacity .24s ease, margin .28s var(--xmc-ease); }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { max-width: 0 !important; opacity: 0 !important; margin-left: 0 !important; margin-right: 0 !important; }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) :is([data-testid="SideNav_AccountSwitcher_Button"], [data-xmc-tid="SideNav_AccountSwitcher_Button"]) > div:not(:first-child) { display: none !important; }
 /* the Post button becomes a round button, as X makes it in a narrow window; ours beneath it the same */
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { width: 50px !important; min-width: 0 !important; max-width: 50px !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: center; overflow: hidden; color: var(--xmc-postfg, #0f1419); }
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) > * { display: none !important; }
-html.xmc-rail :is(header[role="banner"], #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])::after { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { width: 50px !important; min-width: 0 !important; max-width: 50px !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: center; overflow: hidden; color: var(--xmc-postfg, #0f1419); }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) > * { display: none !important; }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])::after { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; }
 html.xmc-rail :is(#xmc-pill, .xmc-pill-copy) { width: 50px !important; min-width: 0 !important; min-height: 50px; padding: 0; margin-left: 0 !important; margin-right: 0 !important; } /* (in line with the icons above it, not centred in a menu that is still wide) */
 html.xmc-rail :is(#xmc-pill, .xmc-pill-copy) .xmc-pill-label { display: none; }
 /* right: the whole panel slides off the edge */
@@ -841,18 +841,18 @@ html.xmc-panelanim #xmc-sidetab { transition: right .28s var(--xmc-ease); }
 #xmc-sidetab svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: rotate .28s var(--xmc-ease); }
 #xmc-sidetab[data-away="1"] svg { rotate: 180deg; }
 #xmc-sidetab:hover { background: #ffffff; }
-#xmc-sidetab:focus-visible, header[role="banner"] [data-xmc-logo]:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 2px; }
+#xmc-sidetab:focus-visible, :is(header[role="banner"], [data-xmc-bar="nav"]) [data-xmc-logo]:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 2px; }
 #xmc-sidetab[hidden] { display: none !important; }
 /* the posts re-flow for a new number of columns behind a short fade, not a jump */
 #xmc-root .xmc-cols.xmc-fade { opacity: 0; transition: opacity .13s ease; }
-@media (prefers-reduced-motion: reduce) { html.xmc-panelanim #xmc-root, html.xmc-panelanim #xmc-sidetab, html.xmc-panelanim [data-testid="sidebarColumn"][data-xmc-style], html.xmc-panelanim header[role="banner"] nav * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html.xmc-panelanim #xmc-root, html.xmc-panelanim #xmc-sidetab, html.xmc-panelanim [data-testid="sidebarColumn"][data-xmc-style], html.xmc-panelanim :is(header[role="banner"], [data-xmc-bar="nav"]) nav * { transition: none !important; } }
 
 /* the profile header is a copy of X's: its links get room above and below to be pressed, without moving anything */
 .xmc-profile a:not(:has(img)), .xmc-profile [role="button"]:not(:has(img)) { padding-block: 4px; }
 
 /* folded to icons: the header keeps its own width (X lays the menu out against its right edge) but is clipped to the icons, so what hangs over the columns past them
    (the empty part of the box, a link stretched past its icon) shows nothing and catches no press; --xmc-clip is how much to cut off the right, set when it is pinned */
-html.xmc-rail:not(.xmc-panelanim):not(.xmc-noclip) :is(header[role="banner"][data-xmc-style], #xmc-navfreeze) { clip-path: inset(0 var(--xmc-clip, 0px) 0 0) !important; }
+html.xmc-rail:not(.xmc-panelanim):not(.xmc-noclip) :is(:is(header[role="banner"], [data-xmc-bar="nav"])[data-xmc-style], #xmc-navfreeze) { clip-path: inset(0 var(--xmc-clip, 0px) 0 0) !important; }
 
 /* the settings, in a panel over the page (the settings page in a frame) */
 .xmc-swrap { position: fixed; inset: 0; z-index: 100000; }
@@ -868,8 +868,8 @@ html.xmc-rail:not(.xmc-panelanim):not(.xmc-noclip) :is(header[role="banner"][dat
 html.xmc-theme-dark { color-scheme: dark; }
 html.xmc-theme-light { color-scheme: light; }
 html.xmc-on.xmc-themed, html.xmc-on.xmc-themed body { background-color: var(--xmc-bg) !important; }
-html.xmc-on.xmc-themed :is(header[role="banner"], #xmc-navfreeze) nav a:not([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { color: var(--xmc-fg) !important; }
-html.xmc-on.xmc-themed :is(header[role="banner"], #xmc-navfreeze) nav a:not([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) :is(span, div, svg):not([aria-live]) { color: inherit !important; }
+html.xmc-on.xmc-themed :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav a:not([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { color: var(--xmc-fg) !important; }
+html.xmc-on.xmc-themed :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav a:not([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) :is(span, div, svg):not([aria-live]) { color: inherit !important; }
 /* X's search box sits in a strip with X's black behind it (it hides what scrolls under it): on a themed page that is a black box round the pill, so the strip and what holds it take the page's colour. Only what holds the form: the pill is the form or sits inside it, and a fill on anything inside the pill is a square box over its rounded edge */
 html.xmc-on.xmc-themed [data-testid="sidebarColumn"] :has(form[role="search"]):not(form[role="search"] *) { background-color: var(--xmc-bg) !important; }
 html.xmc-themed #xmc-sidetab { background: var(--xmc-fg); color: var(--xmc-solid); }
@@ -879,7 +879,7 @@ html.xmc-themed .xmc-etabs, html.xmc-themed .xmc-keylegend .kl-foot { border-col
 html.xmc-themed .xmc-keylegend kbd { background: color-mix(in srgb, var(--xmc-fg) 12%, var(--xmc-solid)); border-color: var(--xmc-border); color: var(--xmc-fg); }
 html.xmc-themed .xmc-keylegend .kl-off { color: var(--xmc-muted); }
 html.xmc-themed .xmc-keylegend .kl-foot button { border-color: var(--xmc-border); color: var(--xmc-accent); }
-html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed header[role="banner"] [data-xmc-logo]:focus-visible { outline-color: var(--xmc-accent); }
+html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="banner"], [data-xmc-bar="nav"]) [data-xmc-logo]:focus-visible { outline-color: var(--xmc-accent); }
 
 /* Fit to screen: the post panel and Reels grow with the window (--xmc-fit is 1 unless the text size is Fit to screen) */
 .xmc-vpanel { zoom: var(--xmc-fit, 1); }

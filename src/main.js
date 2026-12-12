@@ -114,6 +114,35 @@
   const featFail = (k, why) => { feat.fail(k, why); syncOffClasses(); };
   const offSentence = (k) => 'X\u2019s ' + FEATURE_NAMES[k] + ' button could not be found three times in a row, so it is switched off for a few minutes' + (feat.snapshot()[k] && feat.snapshot()[k].why ? ' (' + feat.snapshot()[k].why + ')' : '') + '. \u201cReport a problem\u201d sends the details.';
 
+  // ---------- the new X ----------
+  // Seen 2026-12 (the owner's Zen): X's rebuilt web app has almost none of the test ids this script finds its way by, and no <header role=banner>:
+  // the timeline is in <main>, the menu is nav[aria-label="Primary"] (in plain boxes), the Post button is a#sidebar-compose-post, the right panel an
+  // <aside>. On such a page the parts are found by that structure and given the names the old X had (data-testid; data-xmc-bar="nav" for the menu,
+  // which is not a <header>), so the rest of the script and the stylesheet find them as before. X's React leaves attributes it did not set alone;
+  // a part it builds again is named again by the next tick. Nothing happens on the old X (it has primaryColumn and the banner).
+  function nameNewX() {
+    if (document.querySelector('header[role="banner"]')) return; // the old X
+    const main = document.querySelector('main');
+    const nav = document.querySelector('nav[aria-label="Primary"]');
+    // the highest box that holds el and not the main column: the whole of a side column
+    const column = (el) => { // (a box that takes no room, such as a wrapper round a fixed menu, is passed over: the one pinned must have a width)
+      let n = el, best = el;
+      while (n.parentElement && n.parentElement !== document.body && !(main && n.parentElement.contains(main))) { n = n.parentElement; if (n.getBoundingClientRect().width > 0) best = n; }
+      return best;
+    };
+    const name = (el, attr, v) => { if (el && el.getAttribute(attr) !== v) el.setAttribute(attr, v); };
+    if (main && !document.querySelector('[data-testid="primaryColumn"]') && !(nav && main.contains(nav))) name(main, 'data-testid', 'primaryColumn');
+    if (nav && !(main && main.contains(nav))) {
+      const bar = column(nav);
+      if (!document.querySelector('[data-xmc-bar="nav"]') || document.querySelector('[data-xmc-bar="nav"]') !== bar) { for (const o of document.querySelectorAll('[data-xmc-bar="nav"]')) if (o !== bar && o.id !== 'xmc-navfreeze') o.removeAttribute('data-xmc-bar'); name(bar, 'data-xmc-bar', 'nav'); }
+      name(nav.querySelector('a[href="/home"]'), 'data-testid', 'AppTabBar_Home_Link');
+      name(nav.querySelector('a[aria-label="Profile"]'), 'data-testid', 'AppTabBar_Profile_Link');
+    }
+    name(document.getElementById('sidebar-compose-post'), 'data-testid', 'SideNav_NewTweet_Button');
+    const aside = document.querySelector('aside');
+    if (aside && !document.querySelector('[data-testid="sidebarColumn"]') && !(main && main.contains(aside))) name(column(aside), 'data-testid', 'sidebarColumn');
+  }
+
   // ---------- routes ----------
   // Explore (and its Trending, News, Sports, Entertainment tabs) is mostly Today's News, trends and "Who to follow", with
   // posts only at the bottom: columns of posts would hide most of what's there. X's page is left alone, with a pill to
@@ -972,7 +1001,7 @@
   // Left alone if the sidebar itself has more to show in that direction. The listener sits on the sidebars, not on the document: a wheel listener that
   // may cancel, anywhere above the columns, makes Firefox wait for this script before it scrolls them, on every notch of the wheel. A sidebar gets it
   // the first time the pointer is over it, and the sidebars are looked at again every few ticks (X builds them again).
-  const SIDEBARS = '[data-testid="sidebarColumn"], header[role="banner"]';
+  const SIDEBARS = '[data-testid="sidebarColumn"], header[role="banner"], [data-xmc-bar="nav"]';
   const sidebarWheel = (e) => {
     const bar = e.currentTarget;
     if (retired || root.hidden || e.ctrlKey || e.defaultPrevented || bar.id === 'xmc-sidefreeze' || bar.id === 'xmc-navfreeze') return;
@@ -1013,7 +1042,7 @@
   // Looks like part of the sidebar: X's own font, size and height (copied from the Post button), and the icon-only
   // round shape X switches to when the sidebar is narrow.
   const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-  const pillHost = () => document.querySelector('[data-testid="SideNav_NewTweet_Button"]') || document.querySelector('header[role="banner"] nav');
+  const pillHost = () => document.querySelector('[data-testid="SideNav_NewTweet_Button"]') || document.querySelector(':is(header[role="banner"], [data-xmc-bar="nav"]) nav');
   function placePill() {
     const host = pillHost();
     if (!host) return;
@@ -4857,7 +4886,7 @@
   // sidebar (search, trends...) is kept, pinned to the right edge, unless you've turned it off.
   // If pinning ever leaves either unclickable we fall back (for a while) to where X put it.
   const pin = {
-    nav: { el: () => document.querySelector('header[role="banner"]'), width: 0, fails: 0, fallback: false, retryAt: 0 },
+    nav: { el: () => document.querySelector(':is(header[role="banner"], [data-xmc-bar="nav"])'), width: 0, fails: 0, fallback: false, retryAt: 0 },
     side: { el: () => document.querySelector('[data-testid="sidebarColumn"]'), width: 0, fails: 0, fallback: false, retryAt: 0 },
   };
   // clamp: folded to icons, a link is as wide as its icon and the padding round it, however wide X's own box for it is (a link can be
@@ -4913,6 +4942,7 @@
       }
       clone.id = id;
       clone.removeAttribute('role'); // or the page's own menu lookups would find the copy
+      clone.removeAttribute('data-xmc-bar');
       clone.setAttribute('inert', ''); clone.setAttribute('aria-hidden', 'true');
       clone.style.setProperty('pointer-events', 'none', 'important');
       document.body.append(clone);
@@ -5438,7 +5468,7 @@
   const CORNER_PTS = [];
   for (const dx of [30, 50, 65, 80, 100]) for (const dy of [30, 57, 90, 124, 160, 200]) CORNER_PTS.push([dx, dy]);
   const OURS = '#xmc-root, #xmc-toast, #xmc-pill, #xmc-fab, #xmc-sidefreeze, #xmc-navfreeze';
-  const PAGE = '[data-testid="sidebarColumn"], [data-testid="primaryColumn"], header[role="banner"], nav, [role="dialog"], [role="menu"], [role="alertdialog"], [aria-modal="true"]';
+  const PAGE = '[data-testid="sidebarColumn"], [data-testid="primaryColumn"], header[role="banner"], [data-xmc-bar="nav"], nav, [role="dialog"], [role="menu"], [role="alertdialog"], [aria-modal="true"]';
   function cornerButton(x, y) {
     for (const e of document.elementsFromPoint(x, y)) {
       if (e === document.documentElement || e === document.body || e.id === 'react-root' || e.id === 'layers') continue;
@@ -5742,6 +5772,7 @@
   function tick() {
     if (!ready) return;
     if (document.documentElement.dataset.xmcInstance !== instance) { retire(); return; }
+    guard('new x', nameNewX);
     guard('pin new', () => pinNew('tick')); // a sidebar X has just rebuilt must be pinned at once, not at the next slow pass
     if (tickN % 10 === 0) guard('off reason', () => { const w = whyOff(); if (w !== lastWhy) { lastWhy = w; if (w) trace('off', w.slice(0, 200)); } });
     guard('watch bars', watchBars);

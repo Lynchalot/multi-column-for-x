@@ -14,7 +14,7 @@ var XMCSite = (function () {
   const SVGNS = 'http://www.w3.org/2000/svg';
   // Where X draws its logo. Found by position in the page (the sidebar's <h1> link), not by what the
   // drawing looks like, because X redraws its logo from time to time.
-  const LOGO_SVGS = 'header[role="banner"] h1 svg, header[role="banner"] a[aria-label="X"] svg, header[role="banner"] a[aria-label="Twitter"] svg';
+  const LOGO_SVGS = ':is(header[role="banner"], [data-xmc-bar="nav"]) h1 svg, :is(header[role="banner"], [data-xmc-bar="nav"]) a[aria-label="X"] svg, :is(header[role="banner"], [data-xmc-bar="nav"]) a[aria-label="Twitter"] svg';
   const FAVICON = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1d9bf0" d="${BIRD}"/></svg>`);
 
   let current = null;
@@ -182,7 +182,7 @@ var XMCSite = (function () {
       return P.contrast({ r: 0, g: 0, b: 0 }, bg) > P.contrast({ r: 255, g: 255, b: 255 }, bg) ? 'k' : 'w';
     };
     const note = (el, from, to) => { if (xFixed.samples.length < 8) xFixed.samples.push({ tag: el.tagName.toLowerCase(), cls: String(el.getAttribute('class') || '').split(/\s+/).slice(0, 5).join(' '), from, to }); };
-    const roots = ['[data-testid="sidebarColumn"]', 'header[role="banner"]', '#layers', 'main', '#react-root'].map((q) => document.querySelector(q)).filter(Boolean);
+    const roots = ['[data-testid="sidebarColumn"]', ':is(header[role="banner"], [data-xmc-bar="nav"])', '#layers', 'main', '#react-root'].map((q) => document.querySelector(q)).filter(Boolean);
     let at = 0; // (how many of the elements in view, in order, have been passed: a pass that runs out of time carries on from there at the next, so a large page is all covered in a few passes)
     for (const root of roots) {
       if (!shownNow(root)) continue;
@@ -262,7 +262,7 @@ var XMCSite = (function () {
     if (!root || !document.body) return null;
     const P = XMCLogic.xTheme, pageBg = P.parseColour(getComputedStyle(document.body).backgroundColor) || { r: 0, g: 0, b: 0, a: 1 };
     const els = [], seen = new Set();
-    for (const q of ['[data-testid="sidebarColumn"]', 'header[role="banner"]', '#layers', 'main', '#react-root']) { // (the parts people see first: a sample from the top of the page alone would be all of X's timeline, which the columns hide)
+    for (const q of ['[data-testid="sidebarColumn"]', ':is(header[role="banner"], [data-xmc-bar="nav"])', '#layers', 'main', '#react-root']) { // (the parts people see first: a sample from the top of the page alone would be all of X's timeline, which the columns hide)
       const top = document.querySelector(q);
       if (!top || !shownNow(top)) continue;
       const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
@@ -349,7 +349,7 @@ var XMCSite = (function () {
   const cssString = (s) => String(s).replace(/[\\"]/g, '\\$&');
   // sidebar entries the person chose to hide, by their link (the list comes from what the sidebar actually shows)
   function navCss(keys) {
-    return keys.map((k) => `html header[role="banner"] a[href="${cssString(k)}"], html #xmc-navfreeze a[href="${cssString(k)}"] { display: none !important; }`).join('\n'); // (the second is the still copy of the menu)
+    return keys.map((k) => `html :is(header[role="banner"], [data-xmc-bar="nav"]) a[href="${cssString(k)}"], html #xmc-navfreeze a[href="${cssString(k)}"] { display: none !important; }`).join('\n'); // (the second is the still copy of the menu)
   }
 
   function apply(s) {
@@ -393,7 +393,7 @@ var XMCSite = (function () {
   // what the sidebar currently offers: [{key: link, label}]
   function sidebarItems() {
     const out = [];
-    const nav = document.querySelector('header[role="banner"]');
+    const nav = document.querySelector(':is(header[role="banner"], [data-xmc-bar="nav"])');
     if (!nav) return out;
     for (const a of nav.querySelectorAll('nav a[href]:not([data-xmc-nav])')) {
       const key = a.getAttribute('href');
