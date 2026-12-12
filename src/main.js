@@ -360,7 +360,7 @@
     const own = state.sub[routeKey() + '|' + i];
     if (own) return own;
     const tab = realTabs()[i];
-    const label = tab ? tab.textContent.trim().toLowerCase() : '';
+    const label = tab ? tabText(tab).toLowerCase() : '';
     return label === 'videos' || label === 'photos' ? label : '';
   }
   const slotFor = (i) => { const sub = subFor(i); return routeKey() + '|' + i + (sub ? '#' + sub : ''); };
@@ -864,7 +864,7 @@
     videos: btn('Videos', 'Show videos (X\u2019s own Videos view)', () => pickMediaKind('Videos'), 'xmc-chip'),
     photos: btn('Photos', 'Show photos (X\u2019s own Photos view)', () => pickMediaKind('Photos'), 'xmc-chip'),
   };
-  const mediaSplit = () => { const tb = realTabs()[state.sel]; return !!tb && /^(videos|photos)$/i.test(tb.textContent.trim()); };
+  const mediaSplit = () => { const tb = realTabs()[state.sel]; return !!tb && /^(videos|photos)$/i.test(tabText(tb)); };
   const gearBtn = h('button', { className: 'xmc-gear', title: 'Settings', type: 'button', onclick: () => openOptions() }, icon('gear'));
   const healthBtn = h('button', { className: 'xmc-health', type: 'button', hidden: true, textContent: '\u26a0', onclick: () => reportProblem() });
   const reelsBtn = btn('Reels', 'One post at a time, scrolled up and down', () => enterReels(), 'xmc-reelsbtn');
@@ -2387,7 +2387,7 @@
       commentTimes: state.commentTimes || [],
       commentFailures: state.commentFailures || [],
       commentsInProgress: state.peek ? state.peek.id : null, moreProbe: state.moreProbe || null, translateProbe: state.translateProbe || null, translateTimes: state.translateTimes || [], autoTranslate: state.autoXlate || null, popProbe: state.popProbe || null, panels: panelProbe(), keys: keysReport(), cachedConversations: state.details.size, tabMenuTrace: state.tabTrace || [], health: state.health.map((i) => i.key),
-      tabs: { labels: realTabs().map((x) => x.textContent.trim().slice(0, 20)), xSelected: realTabs().findIndex((x) => x.getAttribute('aria-selected') === 'true'), weThink: state.sel, homeInit: state.homeInit, awaiting: !!state.awaiting, dropdownTabs: [...state.menuTabs], picked: state.sub, onFeed: state.cur.key ? state.cur.key.split('|')[0] : null },
+      tabs: { labels: realTabs().map((x) => tabText(x).slice(0, 20)), xSelected: realTabs().findIndex((x) => x.getAttribute('aria-selected') === 'true'), weThink: state.sel, homeInit: state.homeInit, awaiting: !!state.awaiting, dropdownTabs: [...state.menuTabs], picked: state.sub, onFeed: state.cur.key ? state.cur.key.split('|')[0] : null },
       floating: floatingReport(),
       corner: cornerReport(),
       mode: { walkOnly: !!state.walkOnly, tickMsAverage: Math.round(tickTimes.reduce((a, b) => a + b, 0) / Math.max(1, tickTimes.length)), tickMsWorst: Math.round(Math.max(0, ...tickTimes)) },
@@ -4726,6 +4726,20 @@
     const tl = document.querySelector('[data-testid="primaryColumn"] [role="tablist"]');
     return tl ? [...tl.querySelectorAll('[role="tab"]')] : [];
   };
+  // A tab's words as a person sees them. The new X (2026-12) puts each label in twice: the one shown and an
+  // aria-hidden copy with the class "invisible" (it holds the bold width), so textContent read "FollowingFollowing".
+  function tabText(tab) {
+    let out = '';
+    const walk = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      let hidden = false;
+      for (let el = n.parentElement; el && el !== tab; el = el.parentElement) {
+        if (el.getAttribute('aria-hidden') === 'true' || el.classList.contains('invisible')) { hidden = true; break; }
+      }
+      if (!hidden) out += n.nodeValue;
+    }
+    return (out.trim() || tab.textContent.trim());
+  }
   function selectedIndex(tabs) {
     const sel = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
     if (sel >= 0) return sel;
@@ -4776,7 +4790,7 @@
   }
   async function tabMenu(i, anchor, before) {
     const menu = await waitFor(findXMenu, 1200);
-    const tabLabel = ((realTabs()[i] || {}).textContent || '').trim().slice(0, 20);
+    const tabLabel = realTabs()[i] ? tabText(realTabs()[i]).slice(0, 20) : '';
     traceTab({ pressed: tabLabel, menu: menu ? menu.getAttribute('role') || menu.getAttribute('data-testid') : null,
       items: menu ? [...menu.querySelectorAll(ITEM_SEL)].map(menuText).filter((x) => x.length <= 30).slice(0, 8) : [], popups: document.querySelectorAll('#layers > div > *').length });
     if (!menu) { // no dropdown: an ordinary second press. Keep what is on screen; go back to the top, as X does
@@ -4828,7 +4842,7 @@
   // X's own Videos / Photos switch (the profile Media tab), without opening anything on screen
   async function pickMediaKind(kind) {
     const tabs = realTabs();
-    const i = tabs.findIndex((tb) => /^(media|videos|photos)$/i.test(tb.textContent.trim()));
+    const i = tabs.findIndex((tb) => /^(media|videos|photos)$/i.test(tabText(tb)));
     if (i < 0 || subFor(i) === kind.toLowerCase()) return;
     document.documentElement.classList.add('xmc-acting');
     const live = tabs[i];
@@ -4843,15 +4857,15 @@
     if (tabs.length) { // keep the last known selection if X is momentarily redrawing its tabs
       const sel = selectedIndex(tabs);
       if (sel >= 0) state.sel = sel;
-      if (where() === 'home' && tabs.length >= 2) state.homeTabs = tabs.slice(0, 2).map((tb) => tb.textContent.trim().slice(0, 20)); // (For you, Following: the Reels switch names them while the tabs are not there)
+      if (where() === 'home' && tabs.length >= 2) state.homeTabs = tabs.slice(0, 2).map((tb) => tabText(tb).slice(0, 20)); // (For you, Following: the Reels switch names them while the tabs are not there)
     }
     const hideForYou = settings.hideForYou && where() === 'home';
-    const sig = tabs.map((tab) => tab.textContent).join('|') + '#' + state.sel + '#' + hideForYou + '#' + state.menuTabs.size;
+    const sig = tabs.map(tabText).join('|') + '#' + state.sel + '#' + hideForYou + '#' + state.menuTabs.size;
     if (sig === lastSig) return;
     lastSig = sig;
     tabsEl.replaceChildren(...tabs.map((tab, i) => {
       if (hideForYou && i === 0) return null;
-      const label = tab.textContent.trim();
+      const label = tabText(tab);
       const dropdown = /^(videos|photos)$/i.test(label) || state.menuTabs.has(routeKey() + '|' + i) || (where() === 'home' && /^following$/i.test(label)); // Following's Popular / Recent
       const b = btn(label + (dropdown ? ' \u25be' : ''), '', () => { if (where() === 'home') state.userForYou = i === 0; switchTab(i, b); });
       b.classList.toggle('on', i === state.sel);
@@ -5143,7 +5157,12 @@
   let menuBad = 0, menuHealAt = 0, menuHeals = 0;
   function menuSeen(hdr) {
     const a = [...hdr.querySelectorAll('nav a[href]')].find((x) => x.querySelector('svg') && getComputedStyle(x).display !== 'none');
-    const svg = a && a.querySelector('svg');
+    if (!a) return null;
+    // The new X (2026-12) puts two icons in each menu link, the outline and the filled one, and shows one of them
+    // by opacity: judge by the one that is showing, not the first.
+    const shown = (el) => { for (; el && el !== a; el = el.parentElement) { const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return false; } return true; };
+    const svgs = [...a.querySelectorAll('svg')];
+    const svg = svgs.find(shown) || svgs[0];
     if (!svg) return null;
     const b = svg.getBoundingClientRect();
     const at = [b.left, b.top, b.width, b.height].map(Math.round).join(',');

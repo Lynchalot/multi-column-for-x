@@ -271,3 +271,26 @@ test('a response under a name this version does not know, that carries posts, is
   const renamed = JSON.parse(JSON.stringify(j).replace(/"TimelineTweet"/g, '"TimelineTweetV2"'));
   assert.equal(P.parseResponse(renamed, HOME).items.length, P.parseResponse(j, HOME).items.length);
 });
+
+test('the new X (2026-12): posts in the new shape are read (words, time, counts, media, reposts, quotes), and the snake-case cursor pages on', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'real', 'newx-home-2026-12.json'), 'utf8'));
+  const op = sample.ops.HomeLatestTimelineQuery;
+  const json = JSON.parse(JSON.stringify(op.json));
+  const ents = json.data.home.home_timeline_urt.instructions[0].entries;
+  // (the sample's scrubber turned the cursor types into filler of the same length: 'Top' and 'Bottom')
+  for (const e of ents) if (e.content.cursor_type !== undefined) e.content.cursor_type = e.content.cursor_type.length === 3 ? 'Top' : 'Bottom';
+  const r = P.parseResponse(json, op.url, '');
+  assert.equal(r.items.length, 28);
+  assert.ok(r.bottomCursor && r.topCursor, 'both cursors are read');
+  assert.ok(r.items.every((t) => t.createdAt > Date.UTC(2026, 0, 1)), 'every post has its time (not 1970)');
+  assert.ok(r.items.filter((t) => t.segs.length).length >= 20, 'and most have their words');
+  const media = r.items.flatMap((t) => t.media.concat(t.quoted && t.quoted.media ? t.quoted.media : []));
+  for (const k of ['photo', 'video', 'gif']) assert.ok(media.some((m) => m.type === k), 'a ' + k + ' is read');
+  assert.ok(media.filter((m) => m.type === 'video').every((m) => m.mp4.length && /^https:\/\/video\.twimg\.com\//.test(m.mp4[0].url)), 'videos have their mp4s');
+  assert.ok(r.items.filter((t) => t.repostedBy).length >= 5, 'reposts show the original, with who reposted it');
+  assert.ok(r.items.filter((t) => t.quoted && !t.quoted.unavailable && t.quoted.author).length >= 5, 'quotes are read');
+  const first = r.items[0];
+  assert.deepEqual(first.counts, { reply: 20, repost: 8, quote: 0, like: 632, bookmark: 55, views: 5601 });
+  assert.equal(first.author.blue, true);
+});

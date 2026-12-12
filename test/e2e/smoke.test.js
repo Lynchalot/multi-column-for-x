@@ -6796,6 +6796,12 @@ browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op)
         && pill && pill.isConnected && pill.previousElementSibling && pill.previousElementSibling.id === 'sidebar-compose-post';
     }, null, { timeout: 8000 });
     assert.equal(await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).off), '');
+    // X's tab labels are in twice (the shown one and an aria-hidden "invisible" copy): the top bar must say each once
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xmc-tabs button')].map((b) => b.textContent.replace(/\s*\u25be$/, ''))).then((l) => l.slice(-1)), ['Following']);
+    // each menu link has two icons, one at opacity 0: the menu check must not take that for the menu being gone
+    await page.waitForTimeout(2500);
+    const d = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()));
+    assert.equal(d.panels.menuGone, null, 'menu check: ' + JSON.stringify(d.panels.menuGone));
     await page.click('#xmc-pill'); // and the button still turns them off
     await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 4000 });
   });

@@ -43,14 +43,24 @@ var XMCParse = (function () {
     })(json);
     return out;
   }
+  // The new X (2026-12) writes the timeline's own keys in snake case (entry_id, sort_index, cursor_type, content.content): read either
+  function entryOf(e) {
+    if (!e || typeof e !== 'object' || e.entryId !== undefined || e.entry_id === undefined) return e;
+    const c = e.content || {};
+    const content = Object.assign({}, c, c.cursor_type !== undefined && c.cursorType === undefined ? { cursorType: c.cursor_type } : null);
+    return Object.assign({}, e, { entryId: e.entry_id, sortIndex: e.sort_index, content });
+  }
   function entriesOf(instructions) {
     const out = [];
     for (const ins of instructions) {
       if (!ins || typeof ins !== 'object') continue;
-      if (Array.isArray(ins.entries)) out.push(...ins.entries);
-      if (ins.entry) out.push(ins.entry);
+      if (Array.isArray(ins.entries)) out.push(...ins.entries.map(entryOf));
+      if (ins.entry) out.push(entryOf(ins.entry));
       if (Array.isArray(ins.moduleItems)) {
         for (const mi of ins.moduleItems) if (mi) out.push({ entryId: mi.entryId, content: { itemContent: mi.item && mi.item.itemContent } });
+      }
+      if (Array.isArray(ins.module_items)) { // (the new X's name; what is inside is found by what it holds)
+        for (const mi of ins.module_items) if (mi) out.push({ entryId: mi.entry_id || mi.entryId || '', content: mi });
       }
     }
     return out;
@@ -86,11 +96,37 @@ var XMCParse = (function () {
     const off = (m[6][0] === '-' ? -1 : 1) * (parseInt(m[6].slice(1, 3), 10) * 60 + parseInt(m[6].slice(3), 10));
     return Date.UTC(+m[7], MONTHS[m[1]], +m[2], +m[3], +m[4], +m[5]) - off * 60000;
   }
+  // A post in the new X's shape (seen 2026-12: `details` has the words and the time, `counts` the numbers, `perspective` what you did,
+  // `media_entities2` the pictures and videos, `url_entities`/`mention_entities`/`details.hashtag_entities` the links, a repost under
+  // `legacy.retweeted_status_results`, a quote under `quoted_tweet_results` (or `nested_quoted_tweet_results` one level down)), given the
+  // old one's `legacy`, so the reading below is the same for both. A post in the old shape is returned as it is.
+  function modern(r) {
+    if (!r || typeof r !== 'object' || !r.details || typeof r.details !== 'object' || r.__xmcOld) return r;
+    const d = r.details, L = r.legacy || {}, c = r.counts || {}, p = r.perspective || {};
+    const arr = (...xs) => xs.find((x) => Array.isArray(x)) || [];
+    const media = arr(r.media_entities2, r.media_entities, d.media_entities2);
+    const result = (x) => (x && typeof x === 'object' ? { result: x.result || x } : undefined);
+    const q = r.quoted_tweet_results || r.nested_quoted_tweet_results;
+    const num = (k) => (typeof c[k] === 'number' ? c[k] : L[k]);
+    const legacy = Object.assign({}, L, {
+      full_text: typeof d.full_text === 'string' ? d.full_text : L.full_text,
+      display_text_range: d.display_text_range || L.display_text_range,
+      created_at: d.created_at_ms ? new Date(Number(d.created_at_ms)).toISOString() : L.created_at,
+      reply_count: num('reply_count'), retweet_count: num('retweet_count'), quote_count: num('quote_count'), favorite_count: num('favorite_count'), bookmark_count: num('bookmark_count'),
+      favorited: p.favorited !== undefined ? p.favorited : L.favorited, retweeted: p.retweeted !== undefined ? p.retweeted : L.retweeted, bookmarked: p.bookmarked !== undefined ? p.bookmarked : L.bookmarked,
+      entities: { hashtags: arr(d.hashtag_entities, r.hashtag_entities), user_mentions: arr(r.mention_entities, d.mention_entities), urls: arr(r.url_entities, d.url_entities), symbols: arr(d.cashtag_entities, r.cashtag_entities), media },
+      extended_entities: media.length ? { media } : L.extended_entities,
+      retweeted_status_result: L.retweeted_status_result || result(L.retweeted_status_results),
+      quoted_status_result: L.quoted_status_result || result(q),
+      quoted_status_id_str: L.quoted_status_id_str || (q && q.rest_id) || undefined,
+    });
+    return Object.assign({}, r, { legacy, __xmcOld: true });
+  }
   const unwrap = (r) => {
     if (!r || typeof r !== 'object') return null;
     if (r.__typename === 'TweetWithVisibilityResults' && r.tweet) return unwrap(r.tweet);
     if (r.tweet && !r.legacy) return unwrap(r.tweet);
-    return r;
+    return modern(r);
   };
 
   function parseUser(u) {
@@ -107,7 +143,7 @@ var XMCParse = (function () {
       name: core.name || legacy.name || handle,
       handle,
       avatar: avatar.replace('_normal.', '_bigger.'),
-      blue: !!u.is_blue_verified,                                   // paid verification
+      blue: !!(u.is_blue_verified || (u.verification && u.verification.is_blue_verified)),                                   // paid verification
       verified: !!((u.verification && u.verification.verified) || legacy.verified), // legacy / organisation / government
       following: flag('following'),  // undefined when X doesn't say
       muting: flag('muting'),
@@ -286,7 +322,7 @@ var XMCParse = (function () {
     if (!c || typeof c !== 'object') return null;
     const node = c.value ? c : (c.operation && c.operation.cursor) || null;
     if (!node || !node.value) return null;
-    const type = String(node.cursorType || String(entry.entryId || '').split('-')[1] || '').toLowerCase();
+    const type = String(node.cursorType || node.cursor_type || String(entry.entryId || entry.entry_id || '').split('-')[1] || '').toLowerCase();
     return { type, value: node.value };
   }
 
@@ -319,7 +355,7 @@ var XMCParse = (function () {
       const group = []; // X sends a reply together with the post it answers as one entry: keep that link
       for (const item of tweetItems(entry)) {
         stats.tweetItems++; nItems++;
-        if (item.promotedMetadata || item.tweet_results.promotedMetadata) continue;
+        if (item.promotedMetadata || item.tweet_results.promotedMetadata || item.promoted_metadata || item.tweet_results.promoted_metadata) continue;
         const t = normalizeTweet(item.tweet_results.result);
         if (!t) continue;
         stats.tweets++;
@@ -354,7 +390,7 @@ var XMCParse = (function () {
       if (cur) { if (cur.type !== 'top') more = true; continue; }
       if (/^(promoted|who-to-follow|tweetdetailrelatedtweets|relatedtweets)/i.test(String(entry.entryId || ''))) continue;
       for (const item of tweetItems(entry)) {
-        if (item.promotedMetadata || item.tweet_results.promotedMetadata) continue;
+        if (item.promotedMetadata || item.tweet_results.promotedMetadata || item.promoted_metadata || item.tweet_results.promoted_metadata) continue;
         const t = normalizeTweet(item.tweet_results.result);
         if (t && t.id === focalId && !focal) focal = t; // the post itself (not listed among its replies)
         if (!t || t.id === focalId || seen.has(t.id)) continue;

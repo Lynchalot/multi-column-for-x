@@ -160,6 +160,8 @@ const bar=swap(document.querySelector('header[role="banner"]'),'div'); bar.remov
 bar.querySelector('nav').setAttribute('aria-label','Primary');
 for(const [id,attrs] of [['SideNav_NewTweet_Button',{id:'sidebar-compose-post','aria-label':'Post'}],['AppTabBar_Home_Link',{'aria-label':'Home'}],['AppTabBar_Profile_Link',{'aria-label':'Profile'}],['SideNav_AccountSwitcher_Button',{}]]){ const e=document.querySelector('[data-testid="'+id+'"]'); if(!e) continue; e.removeAttribute('data-testid'); for(const k in attrs) e.setAttribute(k,attrs[k]); }
 const pc=document.querySelector('[data-testid="primaryColumn"]'); if(pc){ const m=swap(pc,'main'); m.removeAttribute('data-testid'); m.style.display='block'; }
+for(const sp of document.querySelectorAll('[role="tab"] > span')){ const c=document.createElement('span'); c.setAttribute('aria-hidden','true'); c.className='invisible'; c.style.cssText='display:block;height:0;overflow:hidden;visibility:hidden;font-weight:700'; c.textContent=sp.textContent; sp.append(c); }
+for(const svg of bar.querySelectorAll('nav a svg')){ const w=document.createElement('span'), off=document.createElement('span'), on=document.createElement('span'); off.style.opacity='0'; off.style.position='absolute'; off.append(svg.cloneNode(true)); svg.replaceWith(w); on.append(svg); w.append(off,on); }
 const sd=document.querySelector('[data-testid="sidebarColumn"]'); if(sd){ sd.removeAttribute('data-testid'); const a=document.createElement('aside'); a.append(...sd.childNodes); sd.append(a); }
 })();</script>`;
 
