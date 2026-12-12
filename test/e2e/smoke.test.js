@@ -6784,6 +6784,34 @@ browserTest('Following and a List’s members: "Doesn’t follow you back" on Fo
   });
 }, 90000);
 
+browserTest('the new X, menu folded: the More button\u2019s name and the account\u2019s name and handle fold away with the others', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1600, height: 850, settings: { v: 10, hintSeen: true, leftPanel: 'rail' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-rail') && document.querySelector('[data-xmc-bar="nav"]') && document.querySelector('[data-xmc-bar="nav"]').dataset.xmcStyle !== undefined, null, { timeout: 8000 });
+    await page.waitForTimeout(1500);
+    const seen = await page.evaluate(() => ['newx-more', 'newx-acctname', 'newx-acctdots'].map((id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(), cs = getComputedStyle(el); return id + ':' + (r.width > 1 && r.height > 1 && Number(cs.opacity) > 0.05 ? 'showing' : 'gone'); }));
+    assert.deepEqual(seen, ['newx-more:gone', 'newx-acctname:gone', 'newx-acctdots:gone']);
+    assert.equal(await page.evaluate(() => { const img = document.querySelector('[data-xmc-acct] img'); return !!img && img.getBoundingClientRect().width > 1; }), true, 'the avatar stays');
+  });
+}, 60000);
+
+browserTest('a profile has its own search in the top bar: the words, from that account, on X\u2019s search page', async (e) => {
+  const h = await e.open('/user5', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => { const s = document.querySelector('.xmc-psearch'); return s && !s.hidden; }, null, { timeout: 8000 });
+    await page.click('.xmc-psbtn');
+    await page.fill('.xmc-psq', 'cats and dogs');
+    await Promise.all([page.waitForURL(/\/search\?/, { timeout: 8000 }), page.press('.xmc-psq', 'Enter')]);
+    const u = new URL(page.url());
+    assert.equal(u.searchParams.get('q'), 'from:user5 cats and dogs');
+    assert.equal(u.searchParams.get('f'), 'live');
+  });
+}, 60000);
+
 browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op): the columns, the Columns button and the pinned menu and sidebar come up', async (e) => {
   const h = await e.open('/home/?newx=1', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
   await checked(h, async () => {

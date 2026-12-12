@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.49.21
+- **A profile has its own search again.** X has a search on a profile; with the columns up it was gone. A magnifier in the top bar (on a profile only) opens a box: type and press Enter, and X's search page opens with those words from that account, newest first (`from:handle words`), in columns. Esc closes the box.
+- **The folded menu folds on the new X.** With the left menu folded, the More button kept its name ("More") and the account button at the foot kept the name, handle and dots. On the new site More is a `<button>` (the fold only looked at links and `role="button"`), and the account button has no test id: it is now found as the button outside the menu with an avatar and an @handle, and everything beside the avatar folds away.
+- Tests: the stand-in of the new X has a More button and an account button of that shape; both tests fail on 0.49.20.
+
 ## 0.49.20
 - **X's right sidebar shows again on the new site.** It showed only the search box, then black down to a dimmed "Who to follow" and footer. The sidebar was all there, under a black fade: X's search box has a backdrop (an absolute `::before`, black fading out downwards) sized to the sticky box round the search box. The script makes every sticky box in the pinned sidebar stand still, and did it by making it `static`, so the backdrop measured itself against the whole sidebar instead. Those boxes are now made `relative` (with `top` and `bottom` set to `auto`), which holds them still and keeps what hangs on them the size it was.
 - Tests: the stand-in of the new X has the sidebar as an `aside` with a sticky box carrying such a fade; on 0.49.19 the fade covers the whole sidebar (778 px), on 0.49.20 its own box.

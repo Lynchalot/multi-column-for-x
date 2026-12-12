@@ -823,6 +823,7 @@ html.xmc-panelanim :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-na
 html.xmc-panelanim :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { transition: max-width .28s var(--xmc-ease), opacity .24s ease, margin .28s var(--xmc-ease); }
 html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) nav :is(:is(a, [role="button"]):not(:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"])) > div > div:nth-child(n+2), [data-xmc-label]) { max-width: 0 !important; opacity: 0 !important; margin-left: 0 !important; margin-right: 0 !important; }
 html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) :is([data-testid="SideNav_AccountSwitcher_Button"], [data-xmc-tid="SideNav_AccountSwitcher_Button"]) > div:not(:first-child) { display: none !important; }
+html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) [data-xmc-acct] [data-xmc-acctrest] { display: none !important; } /* (the new X's account button: see markAccount) */
 /* the Post button becomes a round button, as X makes it in a narrow window; ours beneath it the same */
 html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { width: 50px !important; min-width: 0 !important; max-width: 50px !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: center; overflow: hidden; color: var(--xmc-postfg, #0f1419); }
 html.xmc-rail :is(:is(header[role="banner"], [data-xmc-bar="nav"]), #xmc-navfreeze) a:is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) > * { display: none !important; }
@@ -968,3 +969,10 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-galswitch[hidden] { display: none; }
 .xmc-bar .xmc-galswitch button { padding: 4px 12px; font-size: 13.5px; font-weight: 700; color: var(--xmc-muted); }
 .xmc-bar .xmc-galswitch button.on { color: var(--xmc-fg); background: color-mix(in srgb, var(--xmc-fg) 16%, transparent); }
+
+/* a profile's own search, in the top bar */
+.xmc-psearch:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
+.xmc-psbtn { display: inline-flex !important; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 6px !important; }
+.xmc-psbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xmc-psq { width: 200px; height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; font: inherit; font-size: 14px; }
+.xmc-psq[hidden] { display: none; }

@@ -392,6 +392,7 @@
   const SVGNS = 'http://www.w3.org/2000/svg';
   const ICONS = {
     reply: ['M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z'],
+    search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M21 21l-4.3-4.3'],
     repost: ['M17 1l4 4-4 4', 'M3 11V9a4 4 0 0 1 4-4h14', 'M7 23l-4-4 4-4', 'M21 13v2a4 4 0 0 1-4 4H3'],
     like: ['M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0 0-7.8z'],
     bookmark: ['M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'],
@@ -872,6 +873,24 @@
   const galSwitch = h('div', { className: 'xmc-galswitch', role: 'group', 'aria-label': 'How the media is shown', hidden: true },
     ...[['columns', 'Columns'], ['gallery', 'Gallery']].map(([mode, label]) => { const b = h('button', { type: 'button', textContent: label, 'aria-pressed': 'false', onclick: () => setGallery(mode === 'gallery') }); b.dataset.mode = mode; return b; }));
   reelsBtn.hidden = true;
+  // A profile's own search (X has one on a profile): the words, from that account, newest first, as X's search page
+  const psInput = h('input', { type: 'search', className: 'xmc-psq', placeholder: 'Search posts', 'aria-label': 'Search this account\u2019s posts', hidden: true });
+  const psBtn = h('button', { className: 'xmc-psbtn', type: 'button', title: 'Search this account\u2019s posts', 'aria-label': 'Search this account\u2019s posts', onclick: () => { psInput.hidden = !psInput.hidden; if (!psInput.hidden) psInput.focus(); } }, icon('search'));
+  const profSearch = h('span', { className: 'xmc-psearch', hidden: true }, psInput, psBtn);
+  psInput.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // (X's own letter keys and ours stay out of the box)
+    if (e.key === 'Escape') { psInput.value = ''; psInput.hidden = true; psBtn.focus(); return; }
+    if (e.key !== 'Enter') return;
+    const words = psInput.value.trim(), who = profSearch.dataset.handle;
+    if (!words || !who) return;
+    location.assign('/search?q=' + encodeURIComponent('from:' + who + ' ' + words) + '&src=typed_query&f=live');
+  });
+  function profSearchSync() {
+    const seg = feedRoute().split('?')[0].split('/').filter(Boolean);
+    const who = feedKind() === 'profile' && seg.length ? seg[0] : '';
+    profSearch.hidden = !who;
+    if (who && profSearch.dataset.handle !== who) { profSearch.dataset.handle = who; psInput.value = ''; psInput.hidden = true; }
+  }
   const refreshBtn = h('button', { className: 'xmc-refresh', title: 'Refresh', type: 'button', onclick: () => refresh() }, icon('refresh'), h('span', { className: 'xmc-newn' }));
   const nsfwBtn = h('button', { className: 'xmc-nsfw', type: 'button', onclick: () => cycleNsfw() }, h('span', { className: 'xmc-nsfwi' }), h('span', { className: 'xmc-nsfwl', textContent: 'NSFW' }));
 
@@ -914,7 +933,7 @@
     openMenu(menuBtn, items);
   }
   const pageTitleEl = h('span', { className: 'xmc-pagetitle', hidden: true });
-  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, galSwitch, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
+  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, profSearch, galSwitch, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
   const row2 = h('div', { className: 'xmc-bar2' }, ...Object.values(viewEls), ...Object.values(kindEls)); // the "All / Tweets / Retweets / ..." views, on a line of their own
   // Likes and Bookmarks: a row of its own under the bar (see "Search and narrowing" below): a search box (Likes only: X searches Bookmarks itself), a chip for
   // each account among the posts loaded, Pictures / Video / Links, and what has been read, with a button to read older ones
@@ -1332,6 +1351,7 @@
     if (state.reelsOff && state.reelsOff !== feedRoute()) state.reelsOff = ''; // (another page since: it starts afresh when you come back)
     if (state.reelsAsk && state.reelsAsk !== feedRoute()) state.reelsAsk = '';
     if (!settings.reels && !state.reelsAsk && root.classList.contains('xmc-reels') && !postView) root.classList.remove('xmc-reels');
+    profSearchSync();
     reelsBtn.hidden = !(settings.openIn === 'view' && ((settings.reels && state.reelsOff && ['home', 'list'].includes(feedKind())) || (settings.reelsProfiles && ['profile', 'bookmarks', 'search'].includes(feedKind()) && !postView && !!view.cards.length)));
     if (!reelsWanted() || postView || lightbox || menuEl || !state.shown || root.hidden || document.hidden || state.peek || state.posting || state.reelsSwitching || isModalRoute() || !view.cards.length) return;
     const first = firstCardInView();
@@ -5132,7 +5152,8 @@
   function markNavLabels() {
     const hdr = pin.nav.el();
     if (!hdr) return;
-    for (const a of hdr.querySelectorAll('nav a[href], nav [role="button"]')) {
+    markAccount(hdr);
+    for (const a of hdr.querySelectorAll('nav a[href], nav [role="button"], nav button')) { // (the new X's More is a <button>)
       if (a.matches('[data-testid="SideNav_NewTweet_Button"]')) continue;
       const cands = a.querySelector('svg') ? [...a.querySelectorAll('*')].filter((x) => !x.closest('svg') && !x.querySelector('svg') && x.textContent.trim()) : [];
       const best = cands.reduce((m, x) => Math.max(m, x.textContent.trim().length), 0);
@@ -5140,6 +5161,18 @@
       for (const old of a.querySelectorAll('[data-xmc-label]')) if (old !== label) delete old.dataset.xmcLabel;
       if (label && label.dataset.xmcLabel !== '1') label.dataset.xmcLabel = '1';
     }
+  }
+  // The new X (2026-12) has no test id on the account button at the foot of the menu: it is the button outside the nav with an avatar
+  // and an @handle. Everything beside the avatar (name, handle, the dots) is marked so a folded menu shows the avatar alone.
+  function markAccount(hdr) {
+    if (hdr.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]')) return;
+    const hits = [...hdr.querySelectorAll('button, [role="button"], a')].filter((x) => !x.closest('nav') && x.querySelector('img') && x.textContent.includes('@'));
+    const acct = hits.find((x) => !hits.some((y) => y !== x && x.contains(y)));
+    if (!acct) return;
+    if (acct.dataset.xmcAcct !== '1') acct.dataset.xmcAcct = '1';
+    const keep = new Set();
+    for (let n = acct.querySelector('img'); n && n !== acct; n = n.parentElement) keep.add(n);
+    for (const n of keep) for (const sib of n.parentElement.children) if (!keep.has(sib) && sib.dataset.xmcAcctrest !== '1') sib.dataset.xmcAcctrest = '1';
   }
   // Folded, the menu should be about as wide as its icons. If it is not, say so once (the diagnostics have the details).
   function railCheck() {
