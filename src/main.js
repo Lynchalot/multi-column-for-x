@@ -5686,7 +5686,7 @@
     if (sd) lastBars.side = sd;
     if (nv) lastBars.nav = nv;
     if (!state.shown) return;
-    if (sd && !settings.hideSidebar && !rightAway() && sd.dataset.xmcStyle === undefined && !pin.side.fallback) { // (a right panel let go on purpose stays let go)
+    if (sd && !settings.hideSidebar && sd.dataset.xmcStyle === undefined && !pin.side.fallback) { // (a right panel let go on purpose stays let go)
       guard('pin side', positionSide);
       if (newSide && sd.dataset.xmcStyle !== undefined) trace('rebuilt', 'sidebar, pinned by ' + by);
     }
