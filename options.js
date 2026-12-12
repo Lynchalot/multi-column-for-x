@@ -115,7 +115,7 @@
       const boot = (await ext.storage.local.get('xmcBoot').catch(() => ({}))).xmcBoot;
       const reply = await withTimeout(Promise.resolve(ext.tabs.sendMessage(tab.id, { type: 'xmc-ping' })).catch(() => null), 1500);
       if (reply && reply.off) say2('Switched off: turn Enabled on to use it on ' + here + '.');
-      else if (reply && reply.ok) say2('Running on ' + here + ' (version ' + reply.version + ')' + (reply.failed ? '; columns gave up here: ' + reply.failed : reply.columns ? '' : '; X\u2019s own page is showing'));
+      else if (reply && reply.ok) say2('Running on ' + here + ' (version ' + reply.version + ')' + (reply.failed ? '; columns gave up here: ' + reply.failed : reply.columns ? '' : '; X\u2019s own page is showing' + (reply.why ? ' (' + reply.why + ')' : '')));
       else say2('Not running on ' + here + '. ' + (boot ? 'It last started on x.com at ' + new Date(boot.at).toLocaleTimeString() + ' (version ' + boot.version + '), so it can run here; this tab was probably open before the extension was loaded.' : 'It has never started on x.com since it was loaded.'), h('button', { type: 'button', textContent: 'Reload the tab', onclick: async () => { try { await ext.tabs.reload(tab.id); } catch { /* gone */ } setTimeout(hereCheck, 3500); } }));
     } catch (e) { say2('Could not check this tab (' + ((e && e.message) || e) + ').'); }
   }

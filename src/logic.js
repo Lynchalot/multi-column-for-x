@@ -449,7 +449,21 @@ var XMCLogic = (function () {
   function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   const xTheme = { LOOKS: X_LOOKS, parseColour, xSlot, themeRole, recolourValue, contrast };
 
-  const api = { xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment };
+  // Why the columns are not up on this tab, in a few words, for the toolbar panel and the diagnostics ('' when they are up).
+  // s: { columns, retired, failed, failedBy, failWhy, tickError, eligible, canTry, mainCol, pillHost }
+  function offReason(s) {
+    if (s.columns) return '';
+    const why = [];
+    if (s.retired) why.push('a newer copy of the script took this tab over');
+    else if (s.failed) why.push(s.failedBy === 'user' ? 'turned off with the Columns button' : 'gave up: ' + (s.failWhy || 'an error'));
+    else if (s.tickError) why.push('the script stops with an error: ' + s.tickError);
+    else if (!s.eligible) why.push(s.canTry ? 'X\u2019s own page until the Columns button is pressed' : 'this page is left to X');
+    else if (!s.mainCol) why.push('X\u2019s main column (primaryColumn) is not on the page');
+    if (!s.retired && !s.pillHost) why.push('no Post button or menu found for the Columns button');
+    return why.join('; ');
+  }
+
+  const api = { xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

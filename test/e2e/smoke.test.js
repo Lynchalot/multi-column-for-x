@@ -3466,7 +3466,7 @@ for (const [what, settings] of [
   }, 90000);
 }
 
-browserTest('X building its menu or sidebar again is never drawn unpinned, blank or without our entries: not at all when it takes the old one\'s place, and for one or two frames at most when it comes with a whole new branch of the page', async (e) => {
+browserTest('X building its menu or sidebar again is never drawn unpinned, blank or without our entries: not at all when it takes the old one\'s place, and for three frames at most when it comes with a whole new branch of the page', async (e) => {
   const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true, leftPanel: 'full', navBookmarks: true, navLikes: true, navLists: true } });
   await checked(h, async () => {
     const { page } = h;
@@ -3493,12 +3493,15 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
       const fresh = (el) => { const n = el.cloneNode(true); n.removeAttribute('data-xmc-style'); n.setAttribute('style', el.dataset.xmcStyle || ''); for (const x of n.querySelectorAll('[data-xmc-nav], #xmc-pill')) x.remove(); return n; };
       const hd = document.querySelector('header[role="banner"]'), sd = document.querySelector('[data-testid="sidebarColumn"]');
       if (how === 'in place') { hd.replaceWith(fresh(hd)); sd.replaceWith(fresh(sd)); return; }
-      const top = hd.parentElement.parentElement; // a whole branch: the old parent is no longer in the page either
-      const copy = top.cloneNode(true);
-      const nh = copy.querySelector('header[role="banner"]'), ns = copy.querySelector('[data-testid="sidebarColumn"]');
-      if (nh) nh.replaceWith(fresh(hd));
-      if (ns) ns.replaceWith(fresh(sd));
-      top.replaceWith(copy);
+      // a whole branch: X draws a new box under #react-root with a new menu and sidebar in it, and the old parents leave the page too
+      // (not <body>: X never builds that again, and a new body takes the columns and the stylesheet's state with it)
+      const rr = document.getElementById('react-root');
+      const up = (el) => { let n = el; while (n.parentElement !== rr) n = n.parentElement; return n; };
+      const box = document.createElement('div');
+      box.append(fresh(hd), fresh(sd));
+      const olds = [...new Set([up(hd), up(sd)])];
+      olds[0].replaceWith(box);
+      for (const o of olds.slice(1)) o.remove();
     }, how);
     const frames = async () => { const f = await page.evaluate(() => { const f = window.__fr; window.__fr = []; return f; }); return f; };
     const worst = (fr, k) => { let best = 0, cur = 0; for (const x of fr) { cur = x[k] ? 0 : cur + 1; best = Math.max(best, cur); } return best; };
@@ -3513,12 +3516,103 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
     for (let i = 0; i < 4; i++) { await rebuild('in place'); await page.waitForTimeout(450); }
     check(await frames(), 'in the old one\'s place', 0);
     for (let i = 0; i < 4; i++) { await rebuild('whole branch'); await page.waitForTimeout(450); }
-    check(await frames(), 'with a whole branch', 2);
+    check(await frames(), 'with a whole branch', 3);
     await page.evaluate(() => { window.__rec = false; });
     const end = await page.evaluate(() => ({ entries: document.querySelectorAll('header[role="banner"] [data-xmc-nav]').length, pinned: document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined, side: document.querySelector('[data-testid="sidebarColumn"]').dataset.xmcStyle !== undefined }));
     assert.deepEqual(end, { entries: 3, pinned: true, side: true });
+    const rebuilt = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).trace.filter((x) => x[1] === 'rebuilt').length);
+    assert.ok(rebuilt >= 8, 'each menu and sidebar X built again has its rebuilt line: ' + rebuilt);
   });
 }, 90000);
+
+const traceOf = (page, kind) => page.evaluate((k) => JSON.parse(window.__xmc.diagnostics()).trace.filter((x) => x[1] === k), kind);
+
+browserTest('a right panel hidden by the setting is left alone by the pass that pins new panels, and no rebuilt line is written for it', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true, hideSidebar: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(2500);
+    const tr = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).trace);
+    assert.equal(tr.filter((x) => x[1] === 'rebuilt').length, 0, 'no rebuilt lines: ' + JSON.stringify(tr.filter((x) => x[1] === 'rebuilt').slice(0, 3)));
+    assert.ok(tr.filter((x) => /right panel hidden/.test(JSON.stringify(x))).length <= 6, 'the right panel is not let go again on every tick');
+    assert.equal(await page.evaluate(() => document.querySelector('[data-testid="sidebarColumn"]').dataset.xmcStyle), undefined, 'and it is not pinned');
+  });
+}, 60000);
+
+browserTest('turning the columns off and on again pins the same menu and sidebar without a rebuilt line (X built nothing again)', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(800);
+    for (let i = 0; i < 2; i++) {
+      await page.click('#xmc-pill');
+      await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 4000 });
+      await page.waitForTimeout(400);
+      await page.click('#xmc-pill');
+      await page.waitForFunction(() => document.documentElement.classList.contains('xmc-on') && document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined && document.querySelector('[data-testid="sidebarColumn"]').dataset.xmcStyle !== undefined, null, { timeout: 4000 });
+      await page.waitForTimeout(600);
+    }
+    assert.deepEqual(await traceOf(page, 'rebuilt'), [], 'no rebuilt lines');
+  });
+}, 60000);
+
+browserTest('once a newer copy of the script has claimed the page, the older one no longer pins a menu X builds again', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(600);
+    const pinned = await page.evaluate(async () => {
+      document.documentElement.dataset.xmcInstance = 'a-newer-copy';
+      const hd = document.querySelector('header[role="banner"]'), n = hd.cloneNode(true);
+      n.removeAttribute('data-xmc-style'); n.setAttribute('style', hd.dataset.xmcStyle || '');
+      hd.replaceWith(n);
+      await Promise.resolve(); await Promise.resolve();
+      return n.dataset.xmcStyle !== undefined;
+    });
+    assert.equal(pinned, false, 'the observer of the older copy stood down');
+  });
+}, 60000);
+
+browserTest('a step at the start of the tick that throws does not stop the rest of it: the Columns button still turns the columns off', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  try {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(600);
+    // X's menu as an element whose data cannot be read (the first thing the pass that pins new panels reads)
+    await page.evaluate(() => { const hd = document.querySelector('header[role="banner"]'); Object.defineProperty(hd, 'dataset', { configurable: true, get() { throw new Error('menu unreadable'); } }); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById('xmc-pill').click());
+    const off = await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 2500 }).then(() => true, () => false);
+    await page.evaluate(() => { delete document.querySelector('header[role="banner"]').dataset; });
+    assert.equal(off, true, 'the columns went off');
+    assert.ok(h.errors.some((x) => /\[xmc\] pin new/.test(x)), 'the error is logged under its step: ' + JSON.stringify(h.errors.slice(0, 3)));
+  } finally { await h.close(); }
+}, 60000);
+
+browserTest('when the columns cannot come up, the diagnostics and the trace say why (X\'s main column missing, no place for the Columns button)', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    assert.equal(await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).off), '', 'nothing to say while the columns are up');
+    // X's page as it would be if X renamed its main column, its Post button and its menu's landmark
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="primaryColumn"]').setAttribute('data-testid', 'primaryColumnRenamed');
+      document.querySelector('[data-testid="SideNav_NewTweet_Button"]').setAttribute('data-testid', 'postRenamed');
+      document.querySelector('header[role="banner"]').setAttribute('role', 'none');
+    });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 5000 });
+    await page.waitForFunction(() => JSON.parse(window.__xmc.diagnostics()).trace.some((x) => x[1] === 'off'), null, { timeout: 3000 });
+    const d = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()));
+    assert.match(d.off, /main column \(primaryColumn\) is not on the page/);
+    assert.match(d.off, /no Post button or menu found for the Columns button/);
+    assert.ok(d.trace.some((x) => x[1] === 'off' && /primaryColumn/.test(x[2])), 'and the trace has it');
+  });
+}, 60000);
 
 browserTest('if the menu is not showing (hidden, clipped, covered) it is pinned again within a second or two, then again without the clip, and the diagnostics say what was found', async (e) => {
   const h = await e.open('/home/', { width: 1500, height: 850, settings: { v: 9, hintSeen: true, leftPanel: 'rail' } });

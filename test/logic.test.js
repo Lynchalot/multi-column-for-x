@@ -665,3 +665,15 @@ test('whatever is in storage, settings load: no throw, every value inside its li
   assert.equal(({}).polluted, undefined, 'nothing reached Object.prototype');
   for (const bad of [null, undefined, 5, 'x', [], () => 1]) assert.deepEqual(S.normalize(bad), S.normalize({}), 'not an object: the defaults');
 });
+
+test('offReason: why the columns are not up, first cause first, and the Columns button\'s place too', () => {
+  const up = { columns: false, retired: false, failed: false, tickError: '', eligible: true, canTry: false, mainCol: true, pillHost: true };
+  assert.equal(L.offReason(Object.assign({}, up, { columns: true })), '');
+  assert.equal(L.offReason(Object.assign({}, up, { mainCol: false, pillHost: false })), 'X’s main column (primaryColumn) is not on the page; no Post button or menu found for the Columns button');
+  assert.equal(L.offReason(Object.assign({}, up, { retired: true, pillHost: false })), 'a newer copy of the script took this tab over');
+  assert.equal(L.offReason(Object.assign({}, up, { failed: true, failedBy: 'user' })), 'turned off with the Columns button');
+  assert.equal(L.offReason(Object.assign({}, up, { failed: true, failedBy: 'error', failWhy: 'No timeline data arrived.' })), 'gave up: No timeline data arrived.');
+  assert.equal(L.offReason(Object.assign({}, up, { tickError: 'x is null', mainCol: false })), 'the script stops with an error: x is null');
+  assert.equal(L.offReason(Object.assign({}, up, { eligible: false })), 'this page is left to X');
+  assert.equal(L.offReason(Object.assign({}, up, { eligible: false, canTry: true })), 'X’s own page until the Columns button is pressed');
+});

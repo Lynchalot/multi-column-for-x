@@ -1013,8 +1013,9 @@
   // Looks like part of the sidebar: X's own font, size and height (copied from the Post button), and the icon-only
   // round shape X switches to when the sidebar is narrow.
   const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  const pillHost = () => document.querySelector('[data-testid="SideNav_NewTweet_Button"]') || document.querySelector('header[role="banner"] nav');
   function placePill() {
-    const host = document.querySelector('[data-testid="SideNav_NewTweet_Button"]') || document.querySelector('header[role="banner"] nav');
+    const host = pillHost();
     if (!host) return;
     if (!pill.isConnected || pill.previousElementSibling !== host) host.after(pill);
     const box = host.getBoundingClientRect();
@@ -2341,6 +2342,7 @@
     return JSON.stringify({
       version: ext && ext.runtime.getManifest ? ext.runtime.getManifest().version : 'dev',
       page: location.pathname,
+      off: whyOff(),
       layout: { recycledPosts: recycled, density: pageLayout().density, perPage: settings.perPageLayout, readHidden: view.hiddenSeen || 0, readRemembered: seenAll.size, caughtUp: !!view.caughtUp, domNodes: document.getElementsByTagName('*').length, columns: columns.length, shortestPx: Math.round(shortestBottom()), tallestPx: Math.round(Math.max(0, ...columns.map((c) => c.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop))), drawn: view.upto, loaded: (activeFeed() || { items: [] }).items.length },
       hiddenPage: { scrollY: Math.round(window.scrollY), height: d.scrollHeight, viewport: innerHeight, postsMountedByX: articles().length },
       requestsSeen: state.seenOps,
@@ -5675,16 +5677,25 @@
   // A menu or sidebar that X has just built has no pin: pin it (the menu with its extra entries, names and Columns button too). Run from
   // the tick, and from the animation the stylesheet starts on such an element (`animationstart`: before the next frame is drawn, so it
   // is never seen unpinned, or hidden while it waits for the next tick).
+  // `rebuilt` in the trace means X put a different element in the old one's place and this pinned it (not our own pinning again after the
+  // columns were turned back on): the elements last seen are kept, whether the columns are up or not.
+  const lastBars = { nav: null, side: null };
   function pinNew(by) {
-    if (!state.shown) return;
     const sd = pin.side.el(), nv = pin.nav.el();
-    if (sd && sd.dataset.xmcStyle === undefined && !pin.side.fallback) { trace('rebuilt', 'sidebar, pinned by ' + by); guard('pin side', positionSide); }
+    const newSide = !!(sd && lastBars.side && sd !== lastBars.side), newNav = !!(nv && lastBars.nav && nv !== lastBars.nav);
+    if (sd) lastBars.side = sd;
+    if (nv) lastBars.nav = nv;
+    if (!state.shown) return;
+    if (sd && !settings.hideSidebar && !rightAway() && sd.dataset.xmcStyle === undefined && !pin.side.fallback) { // (a right panel let go on purpose stays let go)
+      guard('pin side', positionSide);
+      if (newSide && sd.dataset.xmcStyle !== undefined) trace('rebuilt', 'sidebar, pinned by ' + by);
+    }
     if (nv && nv.dataset.xmcStyle === undefined && !pin.nav.fallback) {
-      trace('rebuilt', 'menu, pinned by ' + by); // (how often X draws its menu again, and which of the three got there first: the observer on its parent, the animation, or the tick)
       guard('pin nav', positionNav);
       guard('watch nav', watchNav);
       guard('menu names', markNavLabels);
       if (!pin.nav.el().contains(pill)) guard('pill', placePill);
+      if (newNav && nv.dataset.xmcStyle !== undefined) trace('rebuilt', 'menu, pinned by ' + by); // (how often X draws its menu again, and which of the three got there first: the observer on its parent, the animation, or the tick)
     }
   }
   document.addEventListener('animationstart', (e) => {
@@ -5699,14 +5710,16 @@
     if (parents.length === barWatch.parents.length && parents.every((el, i) => el === barWatch.parents[i])) return;
     if (barWatch.obs) barWatch.obs.disconnect();
     barWatch.parents = parents;
-    barWatch.obs = new MutationObserver(() => { if (!retired) guard('pin new', () => pinNew('observer')); });
+    barWatch.obs = new MutationObserver(() => { if (!retired && document.documentElement.dataset.xmcInstance === instance) guard('pin new', () => pinNew('observer')); });
     for (const el of parents) barWatch.obs.observe(el, { childList: true });
   }
 
   const CORE_STEPS = new Set(['tick', 'render', 'pump', 'position', 'tabs', 'tab rules', 'bar']);
   const coreErrors = [];
+  const lastErrors = {}; // step -> { msg, at }: the latest error each step stopped with
   const guard = (name, fn) => {
     try { fn(); } catch (err) {
+      lastErrors[name] = { msg: String((err && err.message) || err).slice(0, 120), at: Date.now() };
       console.error('[xmc]', name, err); traceOnce('error ' + name, err && err.message, 30000);
       if (CORE_STEPS.has(name) && state.shown) { // thirty in ten seconds, in the steps that draw and place the columns: it is not going to stop
         const now = Date.now(); coreErrors.push(now);
@@ -5715,6 +5728,13 @@
       }
     }
   };
+  // Why the columns are not up here, for the toolbar panel, the diagnostics and the trace ('' when they are)
+  let lastWhy = '';
+  function whyOff() {
+    const te = lastErrors.tick && Date.now() - lastErrors.tick.at < 3000 ? lastErrors.tick.msg : '';
+    return XMCLogic.offReason({ columns: !!state.shown && !retired, retired, failed: !!state.failed && state.failed === routeKey(), failedBy: state.failedBy, failWhy: state.failWhy,
+      tickError: te, eligible: eligible(), canTry: canTry(), mainCol: !!mainCol(), pillHost: !!pillHost() });
+  }
   let veilPath = null;
   let tickN = 0;
   let wasActive = false;
@@ -5722,7 +5742,8 @@
   function tick() {
     if (!ready) return;
     if (document.documentElement.dataset.xmcInstance !== instance) { retire(); return; }
-    pinNew('tick'); // a sidebar X has just rebuilt must be pinned at once, not at the next slow pass
+    guard('pin new', () => pinNew('tick')); // a sidebar X has just rebuilt must be pinned at once, not at the next slow pass
+    if (tickN % 10 === 0) guard('off reason', () => { const w = whyOff(); if (w !== lastWhy) { lastWhy = w; if (w) trace('off', w.slice(0, 200)); } });
     guard('watch bars', watchBars);
     guard('watch nav', watchNav);
     if (sideFreeze && (Date.now() > sideFreeze.hardStop || (!state.peek && !state.posting && !onPostPage() && !isModalRoute() && Date.now() - (state.lastPeekEnd || 0) > 700))) thawSidebar();
@@ -5754,7 +5775,7 @@
     const route = routeKey();
     const active = ok && state.failed !== route;
     state.shown = active;
-    if (!active) { navRestore('columns not showing'); wasActive = false; }
+    if (!active) { guard('nav restore', () => navRestore('columns not showing')); wasActive = false; }
     document.documentElement.classList.toggle('xmc-on', active);
     if (document.documentElement.classList.contains('xmc-veil')) { // decided: X's page is either hidden by the columns or meant to be seen
       document.documentElement.classList.remove('xmc-veil');
@@ -5836,7 +5857,8 @@
     ready = true;
     if (ext && ext.runtime && ext.runtime.onMessage) ext.runtime.onMessage.addListener((msg, sender, reply) => { // the toolbar panel asks whether this tab is running
       if (!msg || msg.type !== 'xmc-ping' || sender.id !== ext.runtime.id) return false;
-      reply({ ok: true, version: ext.runtime.getManifest().version, columns: !!state.shown, failed: state.failed ? (state.failWhy || 'an error') : '' });
+      let why = ''; try { why = whyOff(); } catch (err) { why = 'could not tell (' + ((err && err.message) || err) + ')'; }
+      reply({ ok: true, version: ext.runtime.getManifest().version, columns: !!state.shown && !retired, failed: state.failed ? (state.failWhy || 'an error') : '', why });
       return true;
     });
     settingsChanged();
