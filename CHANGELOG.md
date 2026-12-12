@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.49.20
+- **X's right sidebar shows again on the new site.** It showed only the search box, then black down to a dimmed "Who to follow" and footer. The sidebar was all there, under a black fade: X's search box has a backdrop (an absolute `::before`, black fading out downwards) sized to the sticky box round the search box. The script makes every sticky box in the pinned sidebar stand still, and did it by making it `static`, so the backdrop measured itself against the whole sidebar instead. Those boxes are now made `relative` (with `top` and `bottom` set to `auto`), which holds them still and keeps what hangs on them the size it was.
+- Tests: the stand-in of the new X has the sidebar as an `aside` with a sticky box carrying such a fade; on 0.49.19 the fade covers the whole sidebar (778 px), on 0.49.20 its own box.
+
 ## 0.49.19
 - **Posts on X's rebuilt site have their words, pictures, videos and dates again.** With 0.49.18 the columns came up on the new site but every card was empty and dated 1 January 1970, and the feed stopped after 23 posts ("That's everything X has sent"). X's new timeline answer names its fields differently (`entry_id`, `sort_index`, `cursor_type`; a post's text in `details.full_text`, its date in `details.created_at_ms`, its numbers in `counts`, what you did in `perspective`, its pictures and videos in `media_entities2`, reposts in `retweeted_status_results`, quotes in `quoted_tweet_results`). The reader turns the new shape into the old one before reading it, so the rest is unchanged, and the cursors are found again, so the feed keeps loading. Checked against a scrubbed sample of the owner's real timeline: all 28 posts read, with their media, reposts and quotes.
 - The tab names in the top bar were doubled ("FollowingFollowing"): the new site writes each name twice, the second copy hidden (`aria-hidden`, class `invisible`). Only the shown words are read now.

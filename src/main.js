@@ -5044,7 +5044,9 @@
   function holdStill(side) {
     for (const el of side.querySelectorAll(WRAPPERS)) {
       const st = el.style, pos = getComputedStyle(el).position;
-      if ((pos === 'sticky' || pos === 'fixed') && st.position !== 'static') st.setProperty('position', 'static', 'important');
+      // relative, not static: the new X (2026-12) hangs an absolute ::before (a black fade under its search box) on a sticky
+      // wrapper; made static, the fade took the whole pinned sidebar as its box and blacked out everything above Who to follow.
+      if ((pos === 'sticky' || pos === 'fixed') && st.position !== 'relative') { st.setProperty('position', 'relative', 'important'); st.setProperty('top', 'auto', 'important'); st.setProperty('bottom', 'auto', 'important'); }
       if (st.top && st.top !== 'auto') st.setProperty('top', 'auto', 'important');
       if (st.bottom && st.bottom !== 'auto') st.setProperty('bottom', 'auto', 'important');
       if (st.marginTop && parseFloat(st.marginTop) > 48) st.setProperty('margin-top', '0', 'important');

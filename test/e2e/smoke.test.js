@@ -6792,7 +6792,7 @@ browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op)
     await e.ready(page);
     await page.waitForFunction(() => {
       const nav = document.querySelector('[data-xmc-bar="nav"]'), sd = document.querySelector('[data-testid="sidebarColumn"]'), pill = document.getElementById('xmc-pill');
-      return document.documentElement.classList.contains('xmc-on') && nav && nav.contains(document.querySelector('nav[aria-label="Primary"]')) && nav.dataset.xmcStyle !== undefined && sd && sd.querySelector('aside') && sd.dataset.xmcStyle !== undefined
+      return document.documentElement.classList.contains('xmc-on') && nav && nav.contains(document.querySelector('nav[aria-label="Primary"]')) && nav.dataset.xmcStyle !== undefined && sd && (sd.matches('aside') || sd.querySelector('aside')) && sd.dataset.xmcStyle !== undefined
         && pill && pill.isConnected && pill.previousElementSibling && pill.previousElementSibling.id === 'sidebar-compose-post';
     }, null, { timeout: 8000 });
     assert.equal(await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).off), '');
@@ -6802,6 +6802,10 @@ browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op)
     await page.waitForTimeout(2500);
     const d = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()));
     assert.equal(d.panels.menuGone, null, 'menu check: ' + JSON.stringify(d.panels.menuGone));
+    // a sticky wrapper in the sidebar that carries an absolute fade (X's search box backdrop) keeps it to its own size
+    const fade = await page.evaluate(() => { const f = document.getElementById('newx-fade'), w = f.parentElement; return { h: Math.round(f.getBoundingClientRect().height), pos: getComputedStyle(w).position, side: document.querySelector('[data-testid="sidebarColumn"]').tagName }; });
+    assert.equal(fade.side, 'ASIDE', 'the aside is the sidebar, as on real X');
+    assert.ok(fade.h < 100, 'the fade stays the height of its box: ' + JSON.stringify(fade));
     await page.click('#xmc-pill'); // and the button still turns them off
     await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 4000 });
   });
