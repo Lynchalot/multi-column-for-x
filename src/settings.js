@@ -152,6 +152,7 @@ var XMCSettings = (function () {
         { key: 'textSize', type: 'select', def: 'normal', label: 'Text size in posts and the post panel', options: [['small', 'Smaller'], ['normal', 'Normal'], ['large', 'Larger'], ['xlarge', 'Largest'], ['fit', 'Fit to screen (the post panel and Reels grow with the window; posts in columns stay Normal)']] },
         { key: 'theme', type: 'select', def: 'x', label: 'Colour theme', native: true, options: [['x', 'X (as it is)']].concat(THEMES.map((t) => [t.id, t.name])) },
         { key: 'themeNative', type: 'bool', def: true, label: 'Use the theme on X\u2019s own pages', native: true },
+        { key: 'savedGallery', type: 'bool', def: false, label: 'Bookmarks, Likes and folders as a gallery', hidden: true }, // (the Columns / Gallery switch in the bar on those pages)
         { key: 'mediaGallery', type: 'bool', def: false, label: 'A profile\u2019s Media tab as a gallery' },
         { key: 'cardStyle', type: 'select', def: 'raised', label: 'Card background', options: [['raised', 'Slightly lighter (or darker) than the page'], ['flat', 'None']] },
         { key: 'customCss', type: 'textarea', def: '', label: 'Custom CSS', native: true },

@@ -54,3 +54,14 @@ test('folders: what comes out of storage is checked: odd entries are dropped, ne
   assert.deepEqual(Object.keys(d.posts), ['12']);
   assert.deepEqual(d.posts['12'].f, ['a']);
 });
+
+test('folders: a backup read back joins what is here: a folder of the same name is the same folder, and posts join their folders', () => {
+  const here = F.empty(), there = F.empty();
+  const a = F.addFolder(here, 'Moon'); F.toggle(here, a.id, post(1));
+  const b = F.addFolder(there, 'moon'), c = F.addFolder(there, 'Mars');
+  F.toggle(there, b.id, post(1)); F.toggle(there, b.id, post(2)); F.toggle(there, c.id, post(3));
+  assert.deepEqual(F.merge(here, JSON.parse(JSON.stringify(there))), { folders: 1, posts: 2 });
+  assert.deepEqual(here.folders.map((f) => f.name), ['Moon', 'Mars']);
+  assert.equal(F.count(here, a.id), 2);
+  assert.deepEqual(F.merge(here, 'nonsense'), { folders: 0, posts: 0 });
+});

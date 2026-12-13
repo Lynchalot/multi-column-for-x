@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.51.0
+- **Library.** Every bookmark and like the extension sees is now kept in this browser, with a copy of the post. The new Library chip on Bookmarks (and on your Likes) shows all of them at once, newest first, so the search box and the Pictures / Video / Links and account chips look through everything kept, not just what X has loaded. "Collect all" reads your whole list from X a page at a time to fill it (Stop ends it early).
+- **Backup.** The "…" at the end of the folder row downloads your folders and library as one file, and can restore one (it only adds; nothing here is removed).
+- **Gallery on Bookmarks, Likes and folders.** The Columns / Gallery switch is now on those pages too, with its own choice (the Media tab keeps its own).
+- **Folder covers.** Each folder chip shows the newest picture saved in it.
+- **Related posts.** An open post's "More from @name" now also uses your library and folders, and a post in a folder shows the rest of that folder underneath ("Also in …").
+- Pictures in the gallery and in the related rows fade in over a quiet tint, as in the columns.
+- The "Saved to bookmarks" message now has "Add to folder" beside Undo.
+
 ## 0.50.0
 - **Bookmark folders, free.** A new folder button on every post (next to Bookmark, on the picture's hover row and in the post panel) opens a small list of your folders: press one to put the post in it or take it out, or type a name and press Enter to make a new folder. The folder you used last is at the top. A post put in a folder is bookmarked on X too, if it wasn't already. The "Saved to bookmarks" message now has "Add to folder" beside Undo.
 - **Your folders on the Bookmarks page:** a row under the top bar with All bookmarks, each folder and how many posts it holds, and New folder. Picking a folder shows all its posts at once, newest saved first, with the same search and narrowing as the rest of Bookmarks. Rename and Delete folder are beside it (Delete can be undone from the message that follows).

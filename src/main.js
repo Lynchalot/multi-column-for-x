@@ -308,6 +308,7 @@
     if (r.items.length) featOk('timeline');
     else if (r.seen.tweetItems > 0) featFail('timeline', 'X sent ' + r.seen.tweetItems + ' posts and none could be read (' + droppedSummary() + ')');
     remember(r.items);
+    libraryRecord(r.items);
     // Which feed is this? A page asked for with a "next page" marker we handed out belongs to the feed that gave it
     // out, whatever X put in the request. A first page belongs to the feed of the dropdown item picked on the tab
     // (Videos / Photos, Popular / Recent): those share the same request name, so they'd otherwise be mixed up.
@@ -413,7 +414,7 @@
   const slotFor = (i) => { const sub = subFor(i); return routeKey() + '|' + i + (sub ? '#' + sub : ''); };
 
   function activeFeed() {
-    if (state.folderSel && onBookmarksPage()) return folderFeed(state.folderSel); // a folder picked on Bookmarks: its posts, from the copies kept with it
+    if (state.folderSel && folderPage()) return state.folderSel === 'lib' ? libraryFeed(libKind()) : folderFeed(state.folderSel); // a folder (or the library) picked on Bookmarks or Likes
     const rk = routeKey();
     if (state.awaiting) { // you switched tabs: show the new feed as soon as we know which it is
       const mapped = state.feedByTab.get(slotFor(state.sel));
@@ -588,6 +589,8 @@
   const textLength = (segs) => segs.reduce((n, s) => n + (s.v ? s.v.length : (s.label || s.handle || s.tag || '').length + 1), 0);
 
   const photoUrl = (u, size) => u + (u.includes('?') ? '&' : '?') + 'name=' + size;
+  // a picture that fades in once it has arrived (over the tint of whatever holds it), as a card's do
+  const fadeIn = (img) => { if (!(img.complete && img.naturalWidth)) { img.classList.add('xmc-fade'); const done = () => img.classList.remove('xmc-fade'); img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); } return img; };
   const clampRatio = (w, hh, floor) => Math.max(floor || 0.6, Math.min(3, w / hh));
   // a single picture taller than this shape is cropped (the lightbox still shows all of it)
   const photoFloor = (m) => (m && m.type === 'photo' && settings.tallPhotos === 'cap' ? 0.8 : 0.6);
@@ -2021,7 +2024,7 @@
     root.classList.remove('xmc-switching');
     if (f && f.folder && !f.items.length) { // an empty folder: nothing to wait for
       if (view.feedKey) resetView(null);
-      setStatus('Nothing in this folder yet. The folder button on a post puts it here.');
+      setStatus(/^lib/.test(f.folder) ? (lib.ready ? 'Nothing kept yet. “Collect all” reads your list from X and keeps it here.' : 'Opening the library…') : 'Nothing in this folder yet. The folder button on a post puts it here.');
       loaderEl.hidden = true; endEl.hidden = true; seenBtn.hidden = true; caughtEl.hidden = true; findRow.hidden = true;
       return;
     }
@@ -2121,14 +2124,15 @@
   const gal = { els: [], ratios: [], laid: 0, rows: [], open: null, width: 0 };
   const galGap = 3;
   const galleryPage = () => XMCLogic.isMediaTab(feedRoute().split('?')[0]);
-  const galleryOn = () => !!settings.mediaGallery && galleryPage();
+  const savedPage = () => folderPage() && !!settings.folderButton; // (Bookmarks, your Likes, and the folders and Library shown there)
+  const galleryOn = () => (savedPage() ? !!settings.savedGallery : !!settings.mediaGallery && galleryPage());
   const galBottom = () => galEl.getBoundingClientRect().bottom - (scroller.getBoundingClientRect().top - scroller.scrollTop);
   const contentBottom = () => (galleryOn() ? galBottom() : shortestBottom());
-  function setGallery(on) { settings.mediaGallery = !!on; save(); guard('render', renderFeed); }
+  function setGallery(on) { settings[savedPage() ? 'savedGallery' : 'mediaGallery'] = !!on; save(); guard('render', renderFeed); }
   function galReset() { gal.els = []; gal.ratios = []; gal.laid = 0; gal.rows = []; gal.open = null; galEl.replaceChildren(); }
   function galTile(t) {
     const m = t.media[0], video = m.type !== 'photo';
-    const img = h('img', { src: photoUrl(m.thumb, 'medium'), alt: m.alt || '', loading: 'lazy', decoding: 'async' });
+    const img = fadeIn(h('img', { src: photoUrl(m.thumb, 'medium'), alt: m.alt || '', loading: 'lazy', decoding: 'async' }));
     const open = h('button', { className: 'xmc-tile-open', type: 'button', 'aria-label': 'Open the post by ' + t.author.name + (video ? ' (video)' : ''), onclick: () => navigate(t.url, t) }, img);
     const tile = h('div', { className: 'xmc-tile' + (t.sensitive && settings.nsfw === 'blur' ? ' sensitive' : '') }, open);
     if (video) tile.append(h('span', { className: 'xmc-tile-play', 'aria-hidden': 'true' }, icon('play')));
@@ -2186,7 +2190,7 @@
   }
   // each tick (end of renderFeed): the switch is in the bar on a Media tab, and the column count means nothing while the gallery is up
   function gallerySync() {
-    const page = galleryPage(), on = galleryOn();
+    const page = galleryPage() || savedPage(), on = galleryOn();
     galSwitch.hidden = !page;
     for (const b of galSwitch.children) { const picked = (b.dataset.mode === 'gallery') === on; b.classList.toggle('on', picked); b.setAttribute('aria-pressed', String(picked)); }
     colBtn.hidden = on;
@@ -2414,12 +2418,13 @@
     if (Date.now() < state.proxyUntil) return;
     if (settings.disableHome && where() === 'home') return;
     const f = activeFeed();
-    if (!f || f.exhausted || view.caughtUp) return;
+    const collecting = collectOn(f); // "Collect all": X's list is read to its end, whatever is drawn
+    if (!f || f.exhausted || (view.caughtUp && !collecting)) return;
     const fnd = findCtx(), held = !!fnd && !fnd.deep; // a search or narrowing is on: more is loaded only when asked (Read older), or for a panel being stepped through
-    if (held && !postView) return;
+    if (held && !postView && !collecting) return;
     const ahead = Date.now() - lastScrollAt < 4000 ? 120 : 50; // scrolling: keep about six pages waiting; reading: two or three
-    if (f.items.length - view.upto > ahead) return; // plenty already waiting to be drawn
-    const need = !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
+    if (f.items.length - view.upto > ahead && !collecting) return; // plenty already waiting to be drawn
+    const need = collecting || !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
     if (!need) return;
     const now = Date.now();
     const doc = document.documentElement;
@@ -3810,6 +3815,7 @@
     guard('folders', folderRowSync);
   }
   const onBookmarksPage = () => (location.pathname.replace(/\/+$/, '') || '/') === '/i/bookmarks';
+  const folderPage = () => onBookmarksPage() || XMCLogic.isLikesPage(location.pathname); // (the row of folders is on Bookmarks and on your Likes)
   // A folder as a feed: all of it at once (nothing to load), the last saved first. A post also loaded from X this visit is that same post (its likes and counts
   // as X has them now); the rest are drawn from their copies. Made when the folder is picked, and kept as it is while you look at it (nothing moves under you).
   const folderCopies = new Map(); // post id -> the post object made from its copy (so its card is made once)
@@ -3819,9 +3825,7 @@
     if (old && old.built) return old;
     const items = [];
     for (const p of XMCFolders.postsIn(folders, id)) {
-      let t = state.byId.get(p.id);
-      if (!t) { t = folderCopies.get(p.id); if (!t || t.copyAt !== p.at) { t = Object.assign({}, p.t, { copyAt: p.at }); if (!t.key) t.key = t.id; if (!t.state) t.state = {}; if (!t.counts) t.counts = {}; if (!t.media) t.media = []; folderCopies.set(p.id, t); } }
-      items.push(t);
+      items.push(state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
     }
     const f = { key, items, keys: new Set(items.map((t) => t.key)), index: new Map(items.map((t, i) => [t.id, i])), version: old ? old.version + 1 : 0, exhausted: true, empty: 0, misses: 0,
       pending: [], cursors: new Set(), topCursors: new Set(), folder: id, built: true };
@@ -3831,7 +3835,8 @@
   function selectFolder(id) {
     state.folderSel = id || '';
     state.folderEdit = '';
-    if (id) { const f = state.feeds.get('folder:' + id); if (f) f.built = false; } // (picked again: made again, with what was saved since)
+    if (id) for (const k of ['folder:' + id, 'folder:libb', 'folder:libl']) { const f = state.feeds.get(k); if (f && (k === 'folder:' + id || id === 'lib')) f.built = false; } // (picked again: made again, with what was saved since)
+    if (id === 'lib') libOpen().then(() => { const f = state.feeds.get('folder:lib' + libKind()); if (f && !f.items.length) f.built = false; guard('render', renderFeed); }); // (still loading: drawn when it has)
     scroller.scrollTop = 0;
     folderRowSig = '';
     guard('folders', folderRowSync);
@@ -3850,11 +3855,13 @@
   }
   // The row on Bookmarks: All, each folder with how many posts it has, New folder, and for the folder picked Rename and Delete. A name is typed in place.
   function folderRowSync() {
-    const show = !!settings.folderButton && onBookmarksPage() && !!state.shown;
+    const show = !!settings.folderButton && folderPage() && !!state.shown;
     folderRow.hidden = !show;
     if (!show) return;
-    if (state.folderSel && !folders.folders.some((f) => f.id === state.folderSel)) { state.folderSel = ''; guard('render', renderFeed); }
-    const sig = [state.folderSel, state.folderEdit || ''].concat(folders.folders.map((f) => f.id + ':' + f.name + ':' + XMCFolders.count(folders, f.id))).join('|');
+    libOpen();
+    if (state.folderSel && state.folderSel !== 'lib' && !folders.folders.some((f) => f.id === state.folderSel)) { state.folderSel = ''; guard('render', renderFeed); }
+    const k = libKind(), nLib = libCount(k), col = state.collect && state.collect.route === routeKey() ? state.collect : null;
+    const sig = [state.folderSel, state.folderEdit || '', k, nLib, col ? 'c' : ''].concat(folders.folders.map((f) => f.id + ':' + f.name + ':' + XMCFolders.count(folders, f.id))).join('|');
     if (sig === folderRowSig) return;
     folderRowSig = sig;
     const chip = (label, on, onclick, extra) => h('button', Object.assign({ type: 'button', className: 'xmc-fchip xmc-folder' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick }, extra || {}), ...label);
@@ -3866,21 +3873,162 @@
       box.addEventListener('blur', () => finish(true));
       return box;
     };
-    const kids = [chip([h('span', { textContent: 'All bookmarks' })], !state.folderSel, () => selectFolder(''))];
+    const kids = [chip([h('span', { textContent: k === 'l' ? 'All likes' : 'All bookmarks' })], !state.folderSel, () => selectFolder('')),
+      chip([icon('search'), h('span', { className: 'xmc-fname', textContent: 'Library' }), h('span', { className: 'xmc-fn', textContent: nLib.toLocaleString() })], state.folderSel === 'lib', () => selectFolder(state.folderSel === 'lib' ? '' : 'lib'),
+        { className: 'xmc-fchip xmc-libchip' + (state.folderSel === 'lib' ? ' on' : ''), title: 'Every ' + (k === 'l' ? 'like' : 'bookmark') + ' kept in this browser so far, to search all at once' })];
     for (const f of folders.folders) {
       if (state.folderEdit === f.id) { kids.push(nameBox(f.name, (v) => { if (!XMCFolders.renameFolder(folders, f.id, v) && XMCFolders.cleanName(v) && XMCFolders.cleanName(v) !== f.name) toast('There is a folder of that name already'); else saveFolders(); })); continue; }
-      kids.push(chip([icon('folder'), h('span', { className: 'xmc-fname', textContent: f.name }), h('span', { className: 'xmc-fn', textContent: String(XMCFolders.count(folders, f.id)) })], state.folderSel === f.id, () => selectFolder(state.folderSel === f.id ? '' : f.id), { title: f.name }));
+      const cover = XMCFolders.postsIn(folders, f.id).map((p) => p.t && p.t.media && p.t.media[0]).find((m) => m && m.thumb); // (the newest saved picture, as a board's cover)
+      kids.push(chip([cover ? h('img', { className: 'xmc-fcover', src: photoUrl(cover.thumb, 'thumb'), alt: '', loading: 'lazy', decoding: 'async' }) : icon('folder'), h('span', { className: 'xmc-fname', textContent: f.name }), h('span', { className: 'xmc-fn', textContent: String(XMCFolders.count(folders, f.id)) })], state.folderSel === f.id, () => selectFolder(state.folderSel === f.id ? '' : f.id), { title: f.name }));
     }
     if (state.folderEdit === 'new') kids.push(nameBox('', (v) => { const f = XMCFolders.cleanName(v) && XMCFolders.addFolder(folders, v); if (f) { saveFolders(); selectFolder(f.id); } }));
     else kids.push(h('button', { type: 'button', className: 'xmc-fbtn xmc-fnew', onclick: () => { state.folderEdit = 'new'; folderRowSig = ''; folderRowSync(); } }, icon('plus'), h('span', { textContent: 'New folder' })));
-    if (state.folderSel && state.folderEdit !== state.folderSel) {
+    if (col) kids.push(h('span', { className: 'xmc-fcollect', role: 'status', textContent: 'Collecting… ' + nLib.toLocaleString() + ' kept' }), h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Stop', onclick: () => stopCollect('Stopped. ' + libCount(k).toLocaleString() + ' kept.') }));
+    else if (!state.folderSel || state.folderSel === 'lib') kids.push(h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Collect all', title: 'Reads your whole ' + (k === 'l' ? 'Likes' : 'Bookmarks') + ' list from X, a page at a time, to keep it here', onclick: () => startCollect() }));
+    if (state.folderSel && state.folderSel !== 'lib' && state.folderEdit !== state.folderSel) {
       kids.push(h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Rename', onclick: () => { state.folderEdit = state.folderSel; folderRowSig = ''; folderRowSync(); } }),
         h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Delete folder', onclick: () => deleteFolder(state.folderSel) }));
     }
+    const more = h('button', { type: 'button', className: 'xmc-fbtn xmc-fmore', title: 'Backup', 'aria-label': 'Folders: backup', onclick: () => openMenu(more, [['Download a backup', () => backupDownload()], ['Restore from a backup', () => backupRestore()]]) }, icon('more'));
+    kids.push(more);
     folderRow.replaceChildren(...kids);
     const box = folderRow.querySelector('.xmc-fname-in');
     if (box) { box.focus({ preventScroll: true }); box.select(); } // (at once: what is typed next goes in)
   }
+  // ---------- the library ----------
+  // Every bookmark and like this extension sees (on Bookmarks and on your Likes) is kept, with a copy of the post, in a database in this browser ('xmc-library',
+  // IndexedDB: no size limit worth the name, unlike the extension's storage), so all of them can be searched and narrowed at once, even the ones X would take
+  // minutes of scrolling to bring back. "Collect all" reads X's list to its end to fill it. Kind: 'b' bookmark, 'l' like (a post can be both).
+  const lib = { db: null, posts: new Map(), ready: false, loading: null, dirty: new Map(), timer: 0, seq: 0, changes: 0, counts: { b: 0, l: 0 }, countAt: '' };
+  function libOpen() {
+    if (lib.loading) return lib.loading;
+    lib.loading = new Promise((resolve) => {
+      let req;
+      try { req = indexedDB.open('xmc-library', 1); } catch { resolve(null); return; }
+      req.onupgradeneeded = () => { try { req.result.createObjectStore('posts', { keyPath: 'id' }); } catch { /* there already */ } };
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        lib.db = req.result;
+        try {
+          const all = lib.db.transaction('posts', 'readonly').objectStore('posts').getAll();
+          all.onsuccess = () => { for (const p of all.result || []) if (p && p.id && p.t) lib.posts.set(p.id, p); lib.ready = true; folderRowSig = ''; resolve(lib.db); };
+          all.onerror = () => { lib.ready = true; resolve(lib.db); };
+        } catch { lib.ready = true; resolve(lib.db); }
+      };
+    });
+    return lib.loading;
+  }
+  const libKind = () => (onBookmarksPage() ? 'b' : XMCLogic.isLikesPage(location.pathname) ? 'l' : '');
+  // posts X sent for your Bookmarks or Likes: kept (the first X sends, newest first, get the highest place; ones further down a little less)
+  function libraryRecord(items) {
+    const k = libKind();
+    if (!k || !settings.folderButton || !items || !items.length) return;
+    libOpen();
+    const base = Date.now();
+    for (const t of items) {
+      if (!t || !t.id || t.person || t.promoted) continue;
+      const old = lib.posts.get(t.id) || lib.dirty.get(t.id);
+      const at = old && old.k.includes(k) ? old.at : base - (lib.seq++);
+      const p = { id: t.id, k: old ? (old.k.includes(k) ? old.k : old.k + k) : k, at, t: XMCFolders.snapshot(t) };
+      if (!p.t) continue;
+      if (!old || old.k !== p.k) lib.changes++;
+      lib.posts.set(t.id, p); lib.dirty.set(t.id, p);
+    }
+    clearTimeout(lib.timer);
+    lib.timer = setTimeout(libFlush, 1500);
+  }
+  async function libFlush() {
+    const db = await libOpen();
+    if (!db || !lib.dirty.size) return;
+    const list = [...lib.dirty.values()]; lib.dirty.clear();
+    try { const st = db.transaction('posts', 'readwrite').objectStore('posts'); for (const p of list) st.put(p); } catch { /* full or closed: kept in memory for this visit */ }
+    folderRowSig = '';
+  }
+  const libCount = (k) => { // (counted again only when the library has changed: this is asked every tick)
+    if (lib.countAt !== lib.posts.size + ':' + lib.changes) { lib.counts = { b: 0, l: 0 }; for (const p of lib.posts.values()) { if (p.k.includes('b')) lib.counts.b++; if (p.k.includes('l')) lib.counts.l++; } lib.countAt = lib.posts.size + ':' + lib.changes; }
+    return lib.counts[k] || 0;
+  };
+  // the library as a feed, like a folder's: everything kept of this kind, newest first
+  function libraryFeed(k) {
+    const key = 'folder:lib' + k, old = state.feeds.get(key);
+    if (old && old.built) return old;
+    const items = [...lib.posts.values()].filter((p) => p.k.includes(k)).sort((a, b) => b.at - a.at).map((p) => state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
+    const f = { key, items, keys: new Set(items.map((t) => t.key)), index: new Map(items.map((t, i) => [t.id, i])), version: old ? old.version + 1 : 0, exhausted: true, empty: 0, misses: 0,
+      pending: [], cursors: new Set(), topCursors: new Set(), folder: 'lib' + k, built: true };
+    state.feeds.set(key, f);
+    return f;
+  }
+  // "Collect all": X's own list, read to its end (a page at a time, as scrolling does), with how many so far in the row; Stop, or leaving the page, ends it
+  const collectOn = (f) => !!(state.collect && f && !f.folder && state.collect.route === routeKey());
+  function startCollect() {
+    if (state.folderSel) selectFolder('');
+    state.collect = { route: routeKey(), from: libCount(libKind()), at: Date.now() };
+    folderRowSig = '';
+    guard('folders', folderRowSync);
+    guard('pump', pump);
+  }
+  function stopCollect(note) {
+    if (!state.collect) return;
+    state.collect = null; folderRowSig = '';
+    libFlush();
+    if (note) toast(note);
+  }
+  // each tick: a collection that has reached the end of X's list (or left the page) is over
+  function collectTick() {
+    const c = state.collect;
+    if (!c) return;
+    if (c.route !== routeKey()) { stopCollect(); return; }
+    const f = activeFeed();
+    if (f && !f.folder && f.exhausted) stopCollect('Collected everything X has: ' + libCount(libKind()).toLocaleString() + ' kept.');
+    else { const n = libCount(libKind()); if (n !== c.n) { c.n = n; folderRowSig = ''; } }
+  }
+  // A backup: the folders and the library in one file (to the browser's downloads); restoring one adds it to what is here, never takes anything away
+  async function backupDownload() {
+    await libOpen();
+    const data = { kind: 'multi-column-for-x folders', version: 1, saved: new Date().toISOString(), folders, library: [...lib.posts.values()] };
+    const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), download: 'x-folders-' + new Date().toISOString().slice(0, 10) + '.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('Backup saved to your downloads: ' + folders.folders.length + ' folders, ' + lib.posts.size.toLocaleString() + ' posts in the library.');
+  }
+  function backupRestore() {
+    const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      let data;
+      try { data = JSON.parse(await file.text()); } catch { data = null; }
+      if (!data || data.kind !== 'multi-column-for-x folders') { toast('That file is not a folders backup.'); return; }
+      const got = XMCFolders.merge(folders, data.folders);
+      saveFolders();
+      let nl = 0;
+      if (Array.isArray(data.library)) {
+        await libOpen();
+        for (const p of data.library) {
+          if (!p || typeof p.id !== 'string' || !/^\d{1,25}$/.test(p.id) || !p.t || typeof p.t !== 'object' || typeof p.k !== 'string') continue;
+          const have = lib.posts.get(p.id);
+          const k = [...new Set(((have ? have.k : '') + p.k).replace(/[^bl]/g, ''))].join('');
+          if (!k) continue;
+          if (!have) nl++;
+          const next = { id: p.id, k, at: have ? Math.max(have.at, Number(p.at) || 0) : Number(p.at) || 0, t: have ? have.t : p.t };
+          lib.posts.set(p.id, next); lib.dirty.set(p.id, next); lib.changes++;
+        }
+        libFlush();
+      }
+      afterFolderChange(null);
+      for (const c of view.cards) if (c && c.el) updateActions(c);
+      toast('Restored: ' + got.folders + ' new folders, ' + got.posts + ' new posts in folders, ' + nl.toLocaleString() + ' new in the library.');
+    });
+    document.body.append(input);
+    input.click();
+  }
+  const copyPost = (id, snap, at) => {
+    let t = folderCopies.get(id);
+    if (!t || t.copyAt !== at) { t = Object.assign({}, snap, { copyAt: at }); if (!t.key) t.key = t.id; if (!t.state) t.state = {}; if (!t.counts) t.counts = {}; if (!t.media) t.media = []; folderCopies.set(id, t); }
+    return t;
+  };
+
   // another tab changed the folders: the buttons on the cards drawn here follow; a folder on screen stays as it is until it is picked again
   function foldersChanged(next) {
     folders = next;
@@ -4166,24 +4314,37 @@
     });
   }
   // a short row of the same person's other posts that we already have (nothing is fetched), to carry on from this one
-  function moreFrom(t) {
-    const mine = t.author.handle.toLowerCase();
-    const seen = new Set([t.id]), found = [];
-    for (const x of state.byId.values()) {
-      if (x.repostedBy || x.replyToId || seen.has(x.id) || !x.author || x.author.handle.toLowerCase() !== mine) continue;
-      seen.add(x.id); found.push(x);
-    }
-    found.sort((a, b) => b.createdAt - a.createdAt);
-    const list = found.slice(0, 8);
-    if (list.length < 2) return null;
+  // Under an open post: more from the same person (what is loaded, the library and the folders), then, for each folder it is in, the rest of that folder:
+  // something to go on to, as a board's other pins are on Pinterest. A tile opens its post in the panel.
+  function moreStrip(title, list) {
     const tiles = list.map((x) => {
-      const pic = x.media.find((m) => m.thumb);
+      const pic = (x.media || []).find((m) => m.thumb);
       const tile = h('button', { className: 'xmc-more-tile' + (pic ? '' : ' words'), type: 'button', title: 'Open this post', onclick: (e) => { e.stopPropagation(); openPostView(x, true); } },
-        pic ? h('img', { src: photoUrl(pic.thumb, 'small'), alt: '', loading: 'lazy' }) : h('span', { textContent: x.segs.map((s) => (s.t === 'text' ? s.v : s.label || '')).join('').trim().slice(0, 90) }));
+        pic ? fadeIn(h('img', { src: photoUrl(pic.thumb, 'small'), alt: '', loading: 'lazy', decoding: 'async' })) : h('span', { textContent: (x.segs || []).map((s) => (s.t === 'text' ? s.v : s.label || '')).join('').trim().slice(0, 90) }));
       if (pic && pic.type !== 'photo') tile.append(h('i', { className: 'xmc-more-play' }));
       return tile;
     });
-    return h('div', { className: 'xmc-morefrom' }, h('div', { className: 'xmc-more-head', textContent: 'More from @' + t.author.handle }), h('div', { className: 'xmc-more-row' }, ...tiles));
+    return h('div', { className: 'xmc-morefrom' }, h('div', { className: 'xmc-more-head', textContent: title }), h('div', { className: 'xmc-more-row' }, ...tiles));
+  }
+  function moreFrom(t) {
+    const mine = t.author.handle.toLowerCase(), out = [];
+    const seen = new Set([t.id]), found = [];
+    const take = (x) => { if (!x || !x.author || x.repostedBy || x.replyToId || seen.has(x.id) || x.author.handle.toLowerCase() !== mine) return; seen.add(x.id); found.push(x); };
+    for (const x of state.byId.values()) take(x);
+    if (settings.folderButton) {
+      for (const p of lib.posts.values()) if (p.t && p.t.author && p.t.author.handle.toLowerCase() === mine) take(state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
+      for (const [id, p] of Object.entries(folders.posts)) if (p.t && p.t.author && p.t.author.handle.toLowerCase() === mine) take(state.byId.get(id) || copyPost(id, p.t, p.at));
+    }
+    found.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (found.length >= 2) out.push(moreStrip('More from @' + t.author.handle, found.slice(0, 8)));
+    if (settings.folderButton) {
+      for (const fid of XMCFolders.foldersOf(folders, t.id).slice(0, 3)) {
+        const f = folders.folders.find((x) => x.id === fid);
+        const list = XMCFolders.postsIn(folders, fid).filter((p) => p.id !== t.id).slice(0, 8).map((p) => state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
+        if (f && list.length) out.push(moreStrip('Also in ' + f.name, list));
+      }
+    }
+    return out.length ? (out.length === 1 ? out[0] : h('div', { className: 'xmc-morewrap' }, ...out)) : null;
   }
   // the replies to one comment that came with its post's comments (X sends a few of each; the rest are on X)
   function repliesTo(d, id) {
@@ -6277,6 +6438,7 @@
     }
     if (state.homeHold && state.sel === 1 && !state.awaiting) state.homeHold = false; // Following is up: draw it now, not at the next slow pass
     guard('folders', folderRowSync);
+    guard('collect', collectTick);
     guard('render', renderFeed);
     guard('pump', pump);
     if (tickN % 5 === 1) { state.xNewPill = where() === 'home' && !!findNewPostsPill(); guard('park', () => parkAtTop(f)); }

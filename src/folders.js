@@ -102,7 +102,20 @@ var XMCFolders = (() => {
     return data.folders.slice().sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0));
   }
 
-  const api = { empty, normalize, addFolder, renameFolder, removeFolder, snapshot, toggle, inFolder, foldersOf, postsIn, count, recent, byName, cleanName, MAX_FOLDERS, MAX_POSTS };
+  // a backup read back: its folders join these (one of the same name is the same folder), its posts join theirs; -> how many folders and posts are new
+  function merge(data, backup) {
+    const b = normalize(backup), map = new Map(); let nf = 0, np = 0;
+    for (const f of b.folders) { const had = byName(data, f.name); const to = had || addFolder(data, f.name, f.at); if (!to) continue; if (!had) nf++; map.set(f.id, to.id); }
+    for (const [id, p] of Object.entries(b.posts)) {
+      const f = p.f.map((x) => map.get(x)).filter(Boolean);
+      if (!f.length) continue;
+      const have = data.posts[id];
+      if (have) { for (const x of f) if (!have.f.includes(x)) have.f.push(x); } else if (Object.keys(data.posts).length < MAX_POSTS) { data.posts[id] = { f: [...new Set(f)], at: p.at, t: p.t }; np++; }
+    }
+    return { folders: nf, posts: np };
+  }
+
+  const api = { merge, empty, normalize, addFolder, renameFolder, removeFolder, snapshot, toggle, inFolder, foldersOf, postsIn, count, recent, byName, cleanName, MAX_FOLDERS, MAX_POSTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();
