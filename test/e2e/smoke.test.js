@@ -1040,7 +1040,7 @@ browserTest('a photo on a card opens from the keyboard and Esc returns the focus
 });
 
 browserTest('a post with several pictures shows one at a time in the panel, with arrows and a dot for each', async (e) => {
-  const h = await e.open('/home/');
+  const h = await e.open('/home/', { settings: { v: 13, exploreMore: false } }) /* (the dimmed backdrop: the panel without the More to explore page) */;
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -2534,7 +2534,7 @@ browserTest('an open post sits over X\'s menu and sidebar, and they stay pinned,
 browserTest('the open post blurs what is behind it a little; it can be switched off, and switches itself off if frames stall', async (e) => {
   const filter = (page) => page.evaluate(() => getComputedStyle(document.querySelector('.xmc-view')).backdropFilter);
   const open = (page) => page.evaluate(() => window.__xmc.view.cards.find((x) => x.el && x.el.isConnected).el.querySelector(':scope > .xmc-text, :scope .xmc-media').click());
-  const on = await e.open('/home/', { width: 1300, height: 800 });
+  const on = await e.open('/home/', { width: 1300, height: 800, settings: { v: 13, exploreMore: false } }) /* (the blur is behind the panel without the More to explore page) */;
   await checked(on, async () => {
     await e.ready(on.page); await on.page.waitForTimeout(800);
     await open(on.page); await on.page.waitForSelector('.xmc-view');
@@ -2546,7 +2546,7 @@ browserTest('the open post blurs what is behind it a little; it can be switched 
     await open(off.page); await off.page.waitForSelector('.xmc-view');
     assert.equal(await filter(off.page), 'none');
   });
-  const slow = await e.open('/home/', { width: 1300, height: 800 });
+  const slow = await e.open('/home/', { width: 1300, height: 800, settings: { v: 13, exploreMore: false } });
   await checked(slow, async () => {
     await e.ready(slow.page); await slow.page.waitForTimeout(800);
     await slow.page.evaluate(() => { const busy = (ms) => { const t = performance.now(); while (performance.now() - t < ms); }; setTimeout(() => busy(220), 150); setTimeout(() => busy(220), 500); });
@@ -4762,8 +4762,8 @@ browserTest('the post panel shows the rest of each folder the post is in, from t
   });
 }, 90000);
 
-browserTest('the post panel offers more from the same account, and a tile opens that post', async (e) => {
-  const h = await e.open('/home/', { width: 1600, height: 900 });
+browserTest('with More to explore off, the post panel offers more from the same account, and a tile opens that post (with it on, the grid has them instead)', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 900, settings: { v: 13, hintSeen: true, exploreMore: false } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -5773,7 +5773,7 @@ browserTest('Settings, Keyboard: choosing Vim shows its table (and hides the cla
 const feedItems = (page) => page.evaluate(() => [...window.__xmc.state.feeds.values()].reduce((n, f) => n + f.items.length, 0));
 
 browserTest('Likes: a search box narrows what has loaded as you type, loads nothing more on its own, reads older ones when asked (and stops when told), and Esc clears it', async (e) => {
-  const h = await e.open('/user1/likes/', { width: 1700, height: 900, settings: { v: 10, hintSeen: true, cols: 3 } });
+  const h = await e.open('/user1/likes/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, cols: 3, savedLoadAll: false } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7374,7 +7374,7 @@ browserTest('Search: once the Columns pill is pressed, a change of tab (Top / La
   });
 }, 60000);
 
-browserTest('More to explore: an open post scrolls down into a grid of more posts (pictures first); a tile opens its post there and Esc comes back; the wheel at the end never moves X’s page; none with the setting off', async (e) => {
+browserTest('More to explore: an open post scrolls down into a grid of more posts (pictures first); a tile opens its post there and Esc comes back; the wheel at the end stays in it; the grid grows as more loads; none with the setting off', async (e) => {
   const h = await e.open('/home/', { width: 2000, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
   await checked(h, async () => {
     const { page } = h;
@@ -7386,13 +7386,23 @@ browserTest('More to explore: an open post scrolls down into a grid of more post
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('.xmc-vpanel .xmc-actions')].some((r) => /null/.test(r.textContent))), false, 'no stray word in the button row');
     const pics = await page.evaluate(() => [...document.querySelectorAll('.xmc-explore .xmc-pin')].map((p) => (p.querySelector('.xmc-pin-pic') ? 1 : 0)));
     assert.ok(pics.length >= 8, 'tiles: ' + pics.length);
+    // the grid's columns run under the post: the post, its comments and the arrows must still be what is pressed and scrolled
+    assert.equal(await page.evaluate(() => { const sd = document.querySelector('.xmc-vside'), r = sd.getBoundingClientRect(); return sd.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), true, 'the post’s words are on top');
+    await page.evaluate(() => { const sd = document.querySelector('.xmc-vside'); sd.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' })); });
+    const sb = await page.locator('.xmc-vside').boundingBox();
+    await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await page.mouse.wheel(0, 400); await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('.xmc-vside').scrollTop > 0, document.querySelector('.xmc-view').scrollTop]), [true, 0], 'the wheel over the post scrolls its comments, not the page');
+    await page.locator('.xmc-view > .xmc-vnav.next').click();
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id !== i, first, { timeout: 5000 });
+    await page.locator('.xmc-view > .xmc-vnav.prev').click();
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i && document.querySelector('.xmc-view .xmc-explore .xmc-pin'), first, { timeout: 5000 });
     const y0 = await page.evaluate(() => scrollY);
-    await page.mouse.move(150, 500);
-    for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 600);
-    await page.waitForTimeout(400);
+    await page.mouse.move(1900, 500); // (over the tiles to the right of the post)
+    for (let r = 0; r < 12 && await page.evaluate(() => document.querySelector('.xmc-view').scrollTop) < 1500; r++) { for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 600); await page.waitForTimeout(700); } // (the grid takes in more as the feed loads)
     const after = await page.evaluate(() => { const v = document.querySelector('.xmc-view'); return { top: v.scrollTop, end: v.scrollHeight - v.clientHeight, y: scrollY }; });
-    assert.ok(after.top > 300, 'the view scrolled down: ' + after.top);
-    assert.equal(after.y, y0, 'X’s page did not move');
+    assert.ok(after.top >= 1500, 'the view scrolled down, the grid growing as the feed loads: ' + after.top);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xmc-view')).overscrollBehaviorY), 'contain', 'the wheel at the end stays in the page (X’s hidden page moves only to load more)'); void y0;
     const next = await page.evaluate(() => document.querySelector('.xmc-explore .xmc-pin').dataset.id);
     await page.locator('.xmc-explore .xmc-pin-open').first().click();
     await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i && document.querySelector('.xmc-view').scrollTop === 0, next, { timeout: 5000 });
@@ -7404,6 +7414,36 @@ browserTest('More to explore: an open post scrolls down into a grid of more post
     await page.evaluate((i) => window.__xmc.view.cards.find((x) => x.id === i).el.querySelector('.xmc-text').click(), first);
     await page.waitForSelector('.xmc-view .xmc-vpanel', { timeout: 5000 });
     assert.equal(await page.locator('.xmc-explore').count(), 0, 'off: no grid');
+  });
+}, 90000);
+
+browserTest('the close-up page works for a text-only post (narrower, the grid beside it) and for a reply opened from it (the grid is about its post, without the reply); tiles show X’s translation', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 2200, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
+    const id = await page.evaluate(() => window.__xmc.view.cards.find((t) => !t.media.length && !t.quoted && !t.xlate).id);
+    await page.evaluate((i) => window.__xmc.view.cards.find((t) => t.id === i).el.querySelector('.xmc-text').click(), id);
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    await page.waitForTimeout(400);
+    const box = await page.evaluate(() => { const p = document.querySelector('.xmc-view > .xmc-vpanel'), g = document.querySelector('.xmc-explore .xmc-pin'); return { w: p.offsetWidth, right: p.getBoundingClientRect().right, tileLeft: g.getBoundingClientRect().left, tileTop: g.getBoundingClientRect().top, top: p.getBoundingClientRect().top }; });
+    assert.ok(box.w < 900, 'words alone: a narrower post (' + box.w + ')');
+    assert.ok(box.w >= 600, 'but not squeezed (' + box.w + ')');
+    // tiles show X's translation of a post, as its card does
+    const xl = await page.evaluate(() => [...document.querySelectorAll('.xmc-explore .xmc-pin')].map((p) => [window.__xmc.view.cards.find((t) => t.id === p.dataset.id), p]).filter(([t]) => t && t.xlate && t.xlate.text).map(([t, p]) => [t.xlate.text, (p.querySelector('.xmc-pin-words') || {}).textContent || '']));
+    assert.ok(xl.length >= 1, 'a translated post is among the tiles');
+    for (const [want, got] of xl) assert.ok(got.includes(want.trim().slice(0, 20)), 'a tile shows X’s translation: ' + got);
+    // a reply opened from the post gets the page as well
+    await page.waitForSelector('.xmc-vside .xmc-ritem', { timeout: 10000 });
+    const rid = await page.evaluate(() => { const c = document.querySelector('.xmc-vside .xmc-ritem'); (c.querySelector('.xmc-rbody, .xmc-text, p') || c).click(); return c.dataset.id || ''; });
+    await page.waitForFunction(() => window.__xmc.postView && window.__xmc.postView.parent, null, { timeout: 8000 });
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    const ids = await page.evaluate(() => [window.__xmc.postView.t.id, [...document.querySelectorAll('.xmc-explore .xmc-pin')].map((p) => p.dataset.id)]);
+    assert.ok(!ids[1].includes(ids[0]), 'the reply itself is not a tile');
+    assert.ok(rid === '' || rid === ids[0]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i, id, { timeout: 5000 });
   });
 }, 90000);
 
@@ -7435,3 +7475,27 @@ browserTest('scrolling into posts still on their way: the grey placeholders are 
     assert.deepEqual(r.early, [], 'no placeholder on screen was taken away before new posts were below it');
   });
 }, 90000);
+
+browserTest('Bookmarks and Likes load to the end in the background without scrolling (so the chips and search cover all of them), the view does not move, Stop ends it, and the setting turns it off', async (e) => {
+  const feedLen = (page) => page.evaluate(() => Math.max(0, ...[...window.__xmc.state.feeds.values()].map((x) => x.items.length)));
+  const h = await e.open('/i/bookmarks', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => Math.max(0, ...[...window.__xmc.state.feeds.values()].map((x) => x.items.length)) >= 200, null, { timeout: 30000 });
+    assert.equal(await page.evaluate(() => document.querySelector('.xmc-scroller').scrollTop), 0, 'nothing scrolled');
+    assert.match(await page.locator('.xmc-fstatus').innerText(), /Loading all your bookmarks: [\d,]+ so far/);
+    await page.click('.xmc-fstatus button:text-is("Stop")');
+    await page.waitForTimeout(1500);
+    const at = await feedLen(page);
+    await page.waitForTimeout(3000);
+    assert.ok(await feedLen(page) <= at + 20, 'stopped');
+    assert.equal(await page.locator('.xmc-fstatus').innerText(), '');
+  });
+  const off = await e.open('/i/bookmarks', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, savedLoadAll: false } });
+  await checked(off, async () => {
+    await e.ready(off.page);
+    await off.page.waitForTimeout(5000);
+    assert.ok(await feedLen(off.page) <= 160, 'off: only what the screen needs: ' + await feedLen(off.page));
+  });
+}, 120000);

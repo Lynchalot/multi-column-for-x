@@ -1381,7 +1381,7 @@
     card.addEventListener('click', (e) => e.stopPropagation());
     host.append(card);
     const away = (e) => { if (e.isTrusted && !card.contains(e.target)) { card.remove(); document.removeEventListener('pointerdown', away, true); } };
-    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+    document.addEventListener('pointerdown', away, true); // (at once: the press that opened it is over by its click; a timer let a quick press elsewhere go unseen)
   }
   // Pointed out once, the first time a panel opens (what the keys are, and where to change them)
   function pointOutKeys() {
@@ -2219,6 +2219,9 @@
   const findPage = () => !!settings.findBar && (XMCLogic.isLikesPage(feedRoute().split('?')[0]) || feedKind() === 'bookmarks' || feedKind() === 'people');
   // which list of people this is: Followers (the ones who follow you back can be told from the rest), Following, or a List's members (no \"back\")
   const peopleKind = () => { const p = feedRoute().split('?')[0]; return feedKind() !== 'people' ? '' : /\/following\/?$/.test(p) ? 'following' : /\/followers_you_follow\/?$/.test(p) ? 'known' : /\/(followers|verified_followers)\/?$/.test(p) && !/^\/i\/lists\//.test(p) ? 'followers' : 'list'; }; // (known: the followers you know are all people you follow already)
+  // Bookmarks and Likes keep loading to the end in the background (one page after another, as fast as X answers, through its own page as
+  // always), so the account and kind chips and the search cover all of them, not just what you have scrolled past. Stop ends it for the visit.
+  const loadingAll = (f) => !!settings.savedLoadAll && findPage() && feedKind() !== 'people' && !!f && !f.exhausted && !(state.find && state.find.stopAll);
   function findState() {
     const route = feedRoute().split('?')[0];
     if (!state.find || state.find.route !== route) state.find = { route, q: '', accounts: [], kinds: [], deep: 0, chipSig: '', statusSig: '', people: '' };
@@ -2271,11 +2274,13 @@
       }));
       for (const [k, el] of Object.entries(findKindEls)) { const picked = fnd.kinds.includes(k); el.classList.toggle('on', picked); el.setAttribute('aria-pressed', String(picked)); }
     }
-    const active = XMCLogic.findOn(fnd), statusSig = [active, f.items.length, view.cards.length, fnd.deep, f.exhausted, noun].join('|');
+    const all = loadingAll(f), active = XMCLogic.findOn(fnd), statusSig = [active, all, f.items.length, view.cards.length, fnd.deep, f.exhausted, noun].join('|');
     if (fnd.statusSig === statusSig) return;
     fnd.statusSig = statusSig;
-    if (!active) { findStatus.replaceChildren(); return; }
+    const stopAll = () => h('button', { className: 'xmc-fbtn', type: 'button', textContent: 'Stop', onclick: () => { fnd.stopAll = true; fnd.statusSig = ''; findSync(f); } });
+    if (!active) { findStatus.replaceChildren(...(all ? [h('span', { textContent: 'Loading all your ' + noun + ': ' + f.items.length.toLocaleString() + ' so far…' }), stopAll()] : [])); return; }
     const line = view.cards.length + ' of ' + f.items.length + ' ' + noun + ' match';
+    if (all) { findStatus.replaceChildren(h('span', { textContent: line + ' · loading the rest…' }), stopAll()); return; }
     findStatus.replaceChildren(h('span', { textContent: fnd.deep ? line + ' · reading older…' : line + (f.exhausted ? ' · that is all of them' : '') }),
       ...(fnd.deep ? [h('button', { className: 'xmc-fbtn', type: 'button', textContent: 'Stop', onclick: () => findDeep(false) })]
         : !f.exhausted ? [h('button', { className: 'xmc-fbtn', type: 'button', textContent: people ? 'Read more people' : 'Read older ' + noun, onclick: () => findDeep(true) })] : []));
@@ -2433,10 +2438,11 @@
     const f = activeFeed();
     if (!f || f.exhausted || view.caughtUp) return;
     const fnd = findCtx(), held = !!fnd && !fnd.deep; // a search or narrowing is on: more is loaded only when asked (Read older), or for a panel being stepped through
-    if (held && !postView) return;
+    const all = loadingAll(f);
+    if (held && !postView && !all) return;
     const ahead = Date.now() - lastScrollAt < 4000 ? 120 : 50; // scrolling: keep about six pages waiting; reading: two or three
-    if (f.items.length - view.upto > ahead) return; // plenty already waiting to be drawn
-    const need = !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
+    if (!all && f.items.length - view.upto > (moreWanted() ? 400 : ahead)) return; // plenty already waiting to be drawn (unless something asked for more: a page's grid, stepping near the end)
+    const need = all || !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
     if (!need) return;
     const now = Date.now();
     const doc = document.documentElement;
@@ -4048,7 +4054,8 @@
     }
   }
   const pinPic = (t) => (t.media || []).find((m) => m.thumb);
-  const pinWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
+  const pinWords = (t) => { const x = settings.autoTranslate && xlateOf(t); return x && x.text ? x.text.trim() : pinOwnWords(t); }; // (a tile shows X's translation, as the card does)
+  const pinOwnWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
   const pinHeight = (t, w) => { const m = pinPic(t); const pic = m ? Math.min(w * 2.2, w * (m.h || 3) / (m.w || 4)) : 0; const words = pinWords(t); return pic + 36 + (words ? Math.min(4, Math.ceil(words.length / 34)) * 18 + (pic ? 6 : 24) : 0); };
   function renderPin(t, cur, onOpen) {
     const m = pinPic(t), words = pinWords(t);
@@ -4083,15 +4090,30 @@
     for (const x of cards) if (x.author && (x.author.handle || '').toLowerCase() === mine) take(x);
     for (let k = i + 1; k < cards.length; k++) take(cards[k]);
     for (let k = i - 1; k >= 0; k--) take(cards[k]);
+    const f = viewFeed(), ctx = passCtx(); // (then what has loaded but is not drawn yet: the columns under a page stay where they are)
+    if (f) for (const x of f.items) if (XMCLogic.passes(x, ctx)) take(x);
     return pics.concat(words).slice(0, EXPLORE_MAX);
   }
-  function exploreGrid(t, el) {
-    const list = exploreList(t);
+  // The close-up (Pinterest's opened pin): the post sits at the top left of a grid of tiles on the page's own colour, taking the width of a
+  // few columns; the columns beside it start at the top, the ones under it start below it, and the whole page scrolls on into more. A gutter
+  // on its left and a strip on its right (inside its span) keep room for the previous and next arrows, which placeNav puts just outside it.
+  const CLOSE_GUTTER = 64;
+  function exploreGrid(t, el, panel, after, open) { // (t: what the grid is about: the post, or for a reply its post; open: what is shown, left out)
+    const skip = (x) => open && x.id === open.id;
+    const list = exploreList(t).filter((x) => !skip(x));
     if (list.length < 4) return null;
     const body = h('div', { className: 'xmc-pins xmc-explore-pins' });
-    const sec = h('section', { className: 'xmc-explore', 'aria-label': 'More to explore' }, h('h2', { className: 'xmc-explore-head', textContent: 'More to explore' }), body);
-    const g = { cols: [], heights: [], w: 0, shown: 0 };
+    const sec = h('section', { className: 'xmc-explore', 'aria-label': 'More to explore' }, body);
+    const g = { cols: [], heights: [], w: 0, shown: 0, sig: '' };
+    const have = new Set(list.map((x) => x.id));
+    const topUp = () => { // near the end of the tiles: take in what has loaded since, and ask the feed for more (Pinterest's grid goes on)
+      if (list.length - g.shown > 10 || list.length >= EXPLORE_MAX) return;
+      for (const x of exploreList(t)) if (!have.has(x.id) && !skip(x) && list.length < EXPLORE_MAX) { have.add(x.id); list.push(x); }
+      const f = viewFeed();
+      if (f && !f.exhausted && el.scrollTop > 0 && list.length - g.shown <= 10) wantMore(f); // (only once the grid is being scrolled: opening a post asks the feed for nothing)
+    };
     const more = () => {
+      topUp();
       const end = Math.min(list.length, g.shown + 40);
       for (; g.shown < end; g.shown++) {
         const x = list[g.shown];
@@ -4102,17 +4124,33 @@
       }
     };
     const lay = () => {
-      const W = body.clientWidth;
-      if (!W) return;
+      const W = sec.clientWidth - CLOSE_GUTTER - 8;
+      if (W <= 0) return;
       const n = Math.max(2, Math.floor((W + PIN_GAP) / (PIN_W + PIN_GAP)));
-      if (n === g.cols.length) return;
-      g.cols = Array.from({ length: n }, () => h('div', { className: 'xmc-pincol' }));
-      g.heights = new Array(n).fill(0); g.w = Math.floor((W - PIN_GAP * (n - 1)) / n);
+      const colW = Math.floor((W - PIN_GAP * (n - 1)) / n);
+      const want = (panel.classList.contains('single') ? 640 : Math.max(900, Math.min(1180, W * 0.6))) + CLOSE_GUTTER; // (picture and words side by side need about 900 px; words alone read best narrower)
+      let k = Math.max(2, Math.ceil((want + PIN_GAP) / (colW + PIN_GAP)));
+      if (n - k < 2) k = n; // (narrow: the post across the top, the tiles under it)
+      const span = k * colW + (k - 1) * PIN_GAP;
+      const pw = span - CLOSE_GUTTER;
+      panel.style.left = (sec.offsetLeft + CLOSE_GUTTER) + 'px';
+      panel.style.top = sec.offsetTop + 'px';
+      panel.style.width = pw + 'px';
+      const ph = panel.offsetHeight;
+      const sig = n + '|' + k + '|' + ph;
+      if (sig === g.sig) { if (after) after(); return; }
+      g.sig = sig;
+      g.cols = Array.from({ length: n }, (_, i) => { const c = h('div', { className: 'xmc-pincol' }); if (i < k) c.style.paddingTop = (ph + 28) + 'px'; return c; });
+      g.heights = g.cols.map((_, i) => (i < k ? ph + 28 : 0)); g.w = colW;
       const was = g.shown; g.shown = 0;
+      body.style.paddingLeft = CLOSE_GUTTER + 'px';
       body.replaceChildren(...g.cols);
       while (g.shown < Math.max(was, 1) && g.shown < list.length) more();
+      if (after) after();
     };
-    el.addEventListener('scroll', () => { if (el.scrollTop + el.clientHeight > el.scrollHeight - 900) more(); }, { passive: true });
+    const nearEnd = () => el.scrollTop + el.clientHeight > el.scrollHeight - 900;
+    el.addEventListener('scroll', () => { if (nearEnd()) more(); }, { passive: true });
+    const tick = setInterval(() => { if (!el.isConnected) { clearInterval(tick); return; } if (g.cols.length && nearEnd()) more(); }, 1000); // (at the very end the wheel makes no scroll: posts that load meanwhile still come in)
     sec._lay = lay;
     return sec;
   }
@@ -4665,9 +4703,9 @@
       nextBtn.hidden = !(walkTarget(1) || more);
     };
     postView = { t, el, panel, side, parent, syncNav, reels, back: (opts && opts.back) || null };
-    if (settings.exploreMore && !reels && !parent) {
-      const ex = exploreGrid(t, el);
-      if (ex) { el.classList.add('xmc-explorable'); el.append(ex); ex._lay(); const ro = new ResizeObserver(() => ex._lay()); ro.observe(ex); ex._ro = ro; }
+    if (settings.exploreMore && !reels) { // (a reply too: the grid is about the post it answers)
+      const ex = exploreGrid(parent || t, el, panel, placeNav, t);
+      if (ex) { for (const m of side.querySelectorAll(':scope > .xmc-morefrom')) if (/^More from/.test(m.textContent)) m.remove(); el.classList.add('xmc-explorable'); el.append(ex); ex._lay(); const ro = new ResizeObserver(() => ex._lay()); ro.observe(ex); ro.observe(panel); ex._ro = ro; }
     }
     root.classList.toggle('xmc-reels', reels);
     if (settings.reelsFocus) { applyPanels(); positionTab(); } // (the menu folds and the right panel slides away as Reels comes up)
@@ -4794,8 +4832,8 @@
     aheadTimer = setTimeout(() => {
       if (postView !== pv || document.hidden || lightbox) return;
       const next = ahead[0];
-      if (!next || !next.counts.reply || state.details.has(next.id) || prefetching.has(next.id) || moreWanted()) return;
-      if (state.peek || repliesWaiting || state.posting) { if ((tries || 0) < 6) readyAhead((tries || 0) + 1); return; } // (the open post's own comments are on their way)
+      if (!next || !next.counts.reply || state.details.has(next.id) || prefetching.has(next.id)) return;
+      if (state.peek || repliesWaiting || state.posting || moreWanted()) { if ((tries || 0) < 6) readyAhead((tries || 0) + 1); return; } // (the open post's own comments are on their way)
       if (!bgAllowed()) return;
       bgUsed(); prefetching.add(next.id);
       loadReplies(next, { background: true, wanted: () => !!postView }).finally(() => prefetching.delete(next.id));

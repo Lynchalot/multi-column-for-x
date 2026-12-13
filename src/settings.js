@@ -123,6 +123,7 @@ var XMCSettings = (function () {
         { key: 'reelsProfiles', type: 'bool', def: true, label: 'Reels on profile, Bookmarks and Search pages (a Reels button in the top bar), and \u201cOpen in Reels from here\u201d in a post\u2019s menu everywhere' },
         { key: 'folderButton', type: 'bool', def: false, hidden: true, label: 'Library (Save on posts, and boards in the left menu)' },
         { key: 'findBar', type: 'bool', def: true, label: 'Search and narrowing on Likes, Bookmarks and lists of people (a row under the top bar)' },
+        { key: 'savedLoadAll', type: 'bool', def: true, label: 'Load all of Bookmarks and Likes in the background' },
         { key: 'prefetchNext', type: 'bool', def: true, label: 'Get the next post ready while a post is open' },
         { key: 'exploreMore', type: 'bool', def: true, label: 'More to explore under an open post' },
         { key: 'openIn', type: 'select', def: 'view', label: 'Open posts and profiles', options: [['view', 'Posts in a panel over the columns, profiles in a new tab'], ['newtab', 'In a new tab (you keep your place here)'], ['sametab', 'In this tab']] },
