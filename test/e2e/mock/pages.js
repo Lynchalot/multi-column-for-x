@@ -20,7 +20,7 @@ ${body}
 <div data-testid="sidebarColumn" style="position:fixed;right:200px;top:0;width:300px"><input data-testid="SearchBox_Search_Input" placeholder="Search"><br><a href="/explore">Trending</a><div aria-label="Who to follow">Who to follow</div></div>
 <div id="drawer" style="position:fixed;right:16px;bottom:16px;width:60px;display:flex;flex-direction:column;gap:8px"><div><button aria-label="Grok" id="grokb" style="width:50px;height:50px">G</button></div><div><button aria-label="Messages" id="dmb" style="width:50px;height:50px">M</button></div></div>
 </div><div id="layers"></div>
-<script>document.querySelector('#react-root').firstElementChild.__reactProps$mock = { children: { props: { children: { props: { contextProviderProps: { featureSwitches: (window.__fs = { isTrue: (f) => true }) } } } } } };</script>
+<script>if (document.querySelector('#react-root')) document.querySelector('#react-root').firstElementChild.__reactProps$mock = { children: { props: { children: { props: { contextProviderProps: { featureSwitches: (window.__fs = { isTrue: (f) => true }) } } } } } };</script>
 <script>
 // X's reply box: a text box, a place for attachments, a file input (as X's has) and a Reply button that stays off while an attachment is still "uploading"
 function mountComposer(l,id){
@@ -43,16 +43,18 @@ function timelinePage(cfg) {
   const body = `<div style="margin-left:480px;width:600px"><div data-testid="primaryColumn">${cfg.header || ''}<div role="tablist">${tabs}</div><div id="list" style="position:relative"></div></div></div>`;
   const script = `<script>
 const CFG = ${JSON.stringify(cfg)};
-const H=320; let items=[], feed=CFG.tabs[CFG.selected].feed, cursor=null, loading=false, done=false, errored=false; const list=document.getElementById('list');
+const H=320; let items=[], feed=window.__streamFeed||CFG.tabs[CFG.selected].feed, cursor=null, loading=false, done=false, errored=false; const list=document.getElementById('list');
 // what X does when a timeline request fails: it stops asking, and says so with a button (as far as anyone here remembers; a person presses it)
 function showError(){ if(document.getElementById('xerr')) return; const c=document.createElement('div'); c.id='xerr'; c.setAttribute('data-testid','cellInnerDiv'); c.style.cssText='position:relative;width:100%'; c.innerHTML='<div>Something went wrong. Try reloading.</div><div role="button" tabindex="0"><span>Retry</span></div>'; list.parentNode.append(c); c.lastChild.onclick=()=>{ window.__retries=(window.__retries||0)+1; c.remove(); errored=false; load(false); }; }
 window.__actions=[]; const state={liked:new Set(),bm:new Set()};
 const newer=()=> window.__pick==='popular'?1000: window.__pick==='photos'?2000:0;
 async function load(first){ if(loading) return; loading=true;
-  const v={count:20}; if(!first&&cursor) v.cursor=cursor; if(newer()) v.newer=newer();
+  const v={count:20, ...(window.__streamVars||{})}; if(!first&&cursor) v.cursor=cursor; if(newer()) v.newer=newer();
   if(window.__delay) await new Promise(r=>setTimeout(r,window.__delay));
+  if(first&&window.__streamFirst){ const j=window.__streamFirst; window.__streamFirst=null; window.__streamed=true; return took(j,first); } // (?stream=1: X's server sent the first page in the page)
   const r=await fetch((window.__gql||'/i/api/graphql/')+'abc/'+feed,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({variables:v,queryId:'abc'})});
-  if(!r.ok){ errored=true; loading=false; if(!window.__noErrCell) showError(); return; } const j=await r.json();
+  if(!r.ok){ errored=true; loading=false; if(!window.__noErrCell) showError(); return; } took(await r.json(),first); }
+function took(j,first){
   const ents=(j.data.home?j.data.home.home_timeline_urt:j.data.user.result.timeline.timeline).instructions[0].entries; if(first){items=[];done=false}
   cursor=null; for(const e of ents){ if(e.entryId.startsWith('cursor-bottom')) cursor=e.content.value; else if(!e.entryId.startsWith('promoted')) items.push(e.entryId.replace('tweet-','')); else items.push('ad'); }
   if(!cursor) done=true; loading=false; render(); }
@@ -61,7 +63,7 @@ function mk(id,i){ const c=document.createElement('div'); c.setAttribute('data-t
    +'<button data-testid="reply" onclick="openComposer(\\''+id+'\\')">r</button><button data-testid="retweet">rt</button>'
    +'<button data-testid="'+(state.liked.has(id)?'unlike':'like')+'" onclick="tog(\\'liked\\',\\''+id+'\\',this,\\'like\\',\\'unlike\\')">l</button>'
    +'<button data-testid="'+(state.bm.has(id)?'removeBookmark':'bookmark')+'" onclick="tog(\\'bm\\',\\''+id+'\\',this,\\'bookmark\\',\\'removeBookmark\\')">b</button></div><a href="/user'+(id%9)+'">profile</a></article>'; return c; }
-function tog(set,id,btn,on,off){ const s=state[set]; if(s.has(id)){s.delete(id);btn.dataset.testid=on}else{s.add(id);btn.dataset.testid=off} __actions.push(set+':'+id); }
+function tog(set,id,btn,on,off){ const s=state[set]; if(s.has(id)){s.delete(id);btn.dataset.testid=on}else{s.add(id);btn.dataset.testid=off} if(window.__newxBtn) __newxBtn(btn); __actions.push(set+':'+id); }
 function openComposer(id){ __actions.push('reply:'+id); history.pushState({}, '', '/compose/post'); mountComposer(document.getElementById('layers'), id); }
 let lastY=0, okSteps=0;
 function render(){ const d=Math.abs(scrollY-lastY); lastY=scrollY; if(d>innerHeight*2) okSteps=0; else if(d>0) okSteps++;
@@ -84,7 +86,7 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-testid="subscribe"]'); if(!b||b.closest('#xmc-root')) return; window.__subscribed=(window.__subscribed||0)+1; });
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-testid$="-subscribeicon"]'); if(!b||b.closest('#xmc-root')||e.__direct) return; window.__subscribeOpened=(window.__subscribeOpened||0)+1; });
 window.__dropHeader=()=>{ const col=document.querySelector('[data-testid="primaryColumn"]'), hdr=col.firstElementChild, html=hdr.outerHTML; hdr.remove(); setTimeout(()=>{ const t=document.createElement('template'); t.innerHTML=html.replace(/<div /g,()=>'<div id="id__'+Math.random().toString(36).slice(2,8)+'" '); col.prepend(t.content.firstElementChild); },400); }; /* X walked away from its header and built it again: new ids */
-function xlate(b){ window.__xl=(window.__xl||0)+1; const art=b.closest('article'); const tt=art.querySelector('[data-testid="tweetText"]'); setTimeout(()=>{ tt.textContent=(window.__xlFrench?'Traduit : ':'Translated: ')+tt.textContent; b.parentElement.remove(); if(window.__xlReal){ const s=document.createElement('div'); s.innerHTML='<span>Translated from Spanish</span><span>Show original</span>'; tt.before(s); return; } const s=document.createElement('div'); s.textContent=window.__xlFrench?'Traduit du japonais \u00b7 Afficher l\u2019original':'Translated from Japanese \u00b7 Show original'; art.append(s); },300); }
+function xlate(b){ window.__xl=(window.__xl||0)+1; const art=b.closest('article'); const tt=art.querySelector('[data-testid="tweetText"],[lang]'); setTimeout(()=>{ const nt=(window.__xlFrench?'Traduit : ':'Translated: ')+tt.textContent; let el=tt; if(window.__newx){ el=document.createElement('div'); el.setAttribute('dir','auto'); tt.replaceWith(el); } /* (the new X draws the translated words as a new box, with no lang) */ el.textContent=nt; b.parentElement.remove(); if(window.__xlReal){ const s=document.createElement('div'); s.innerHTML='<span>Translated from Spanish</span><span>Show original</span>'; el.before(s); return; } const s=document.createElement('div'); s.textContent=window.__xlFrench?'Traduit du japonais \u00b7 Afficher l\u2019original':'Translated from Japanese \u00b7 Show original'; art.append(s); },300); }
 function showRoute(){ const m=/\\/status\\/(\\d+)$/.exec(location.pathname); if(m){ showPost(m[1]); fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:m[1]}))); } else if(!/compose/.test(location.pathname)){ pv.style.display='none'; pv.innerHTML=''; list.style.display=''; } }
 list.addEventListener('click',e=>{ const a=e.target.closest('a[href^="/user/status/"]'); if(!a) return; e.preventDefault(); if(window.__ignoreLinks>0){ window.__ignored=(window.__ignored||0)+1; return; } const id=a.getAttribute('href').split('/').pop(); history.pushState({}, '', '/home/user/status/'+id); window.peeked=(window.peeked||[]).concat(id); showPost(id); fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:id}))); });
 window.addEventListener('popstate',()=>{ window.backs=(window.backs||0)+1; showRoute(); });
@@ -100,7 +102,7 @@ function openDrop(){ const d=CFG.dropdown, l=document.getElementById('layers'); 
 window.addEventListener('pointerdown',(e)=>{ if(window.__strict && !e.target.closest('[role=menu]')){ document.getElementById('layers').innerHTML=''; window.__strictClosed=(window.__strictClosed||0)+1; } },true);
 CFG.tabs.forEach((t,i)=>{ document.getElementById('t'+i).onclick=()=>{ const sel=document.getElementById('t'+i).getAttribute('aria-selected')==='true'; if(CFG.dropdown && CFG.dropdown.tab===i && sel) openDrop(); else select(i); }; });
 { const fb=document.querySelector('[data-testid$="-unfollow"]'); if(fb) fb.addEventListener('click',()=>{ window.__unfollowPressed=(window.__unfollowPressed||0)+1; }); }
-if(CFG.meta) fetch((window.__gql||'/i/api/graphql/')+'abc/'+CFG.meta+'?variables='+encodeURIComponent(JSON.stringify({listId:'123'})));
+if(CFG.meta && !window.__streamFeed) fetch((window.__gql||'/i/api/graphql/')+'abc/'+CFG.meta+'?variables='+encodeURIComponent(JSON.stringify({listId:'123'})));
 if(CFG.load!==false) load(true);
 </script>`;
   return shell(cfg.title || 'Home / X', body, script);
@@ -114,7 +116,7 @@ function postPage(id) {
   const body = `<div style="margin-left:480px;width:600px"><div data-testid="primaryColumn">${art(id, -1)}${[1, 2, 3, 4, 5, 6].map((k) => art(Number(id) * 10 + k, 0)).join('')}</div></div>`;
   const script = `<script>
 window.__actions=[]; const liked=new Set();
-function tog(id,btn){ if(liked.has(id)){liked.delete(id);btn.dataset.testid='like'}else{liked.add(id);btn.dataset.testid='unlike'} btn.setAttribute('data-testid',btn.dataset.testid); __actions.push('like:'+id); }
+function tog(id,btn){ if(liked.has(id)){liked.delete(id);btn.dataset.testid='like'}else{liked.add(id);btn.dataset.testid='unlike'} btn.setAttribute('data-testid',btn.dataset.testid); if(window.__newxBtn) __newxBtn(btn); __actions.push('like:'+id); }
 function openComposer(id){ __actions.push('reply:'+id); history.pushState({}, '', '/compose/post'); mountComposer(document.getElementById('layers'), id); }
 fetch((window.__gql||'/i/api/graphql/')+'x/TweetDetail?variables='+encodeURIComponent(JSON.stringify({focalTweetId:'${id}'})));</script>`;
   return shell('Post / X', body, script);
@@ -154,16 +156,73 @@ function pageFor(path) {
 // The new X (seen 2026-12 in the owner's Zen; ?newx=1): no <header role=banner> and almost no test ids. The menu is nav[aria-label="Primary"] in
 // plain boxes, the Post button a#sidebar-compose-post, the timeline in <main>, the right panel an <aside>, and the data comes from /graphql/ID/Op
 // (api.x.com on real X) instead of /i/api/graphql/ID/Op. Run before the page's own scripts, as if X had built it so.
-const NEWX = `<script>(()=>{ window.__gql='/graphql/';
+const NEWX = `<script>(()=>{ window.__gql='/graphql/'; { const rr=document.getElementById('react-root'); if(rr) rr.removeAttribute('id'); } /* (the new X has no #react-root) */
 const swap=(el,tag)=>{ const n=document.createElement(tag); for(const a of el.attributes) n.setAttribute(a.name,a.value); n.append(...el.childNodes); el.replaceWith(n); return n; };
 const bar=swap(document.querySelector('header[role="banner"]'),'div'); bar.removeAttribute('role');
 bar.querySelector('nav').setAttribute('aria-label','Primary');
-{ const post=bar.querySelector('[data-testid="SideNav_NewTweet_Button"]'); const more=document.createElement('button'); more.type='button'; more.setAttribute('aria-label','More menu items'); more.innerHTML='<span style="display:inline-flex;align-items:center;padding:12px"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/></svg></span><span id="newx-more" style="margin-left:20px"><span>More</span></span></span>'; post.before(more);
+{ const post=bar.querySelector('[data-testid="SideNav_NewTweet_Button"]'); const more=document.createElement('button'); more.type='button'; more.setAttribute('aria-label','More menu items'); more.innerHTML='<span style="display:inline-flex;align-items:center;padding:12px"><span><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/></svg></span><span id="newx-more" style="margin-left:20px"><span>More</span></span></span>'; post.before(more); { const h1=bar.querySelector('h1'); if(h1){ const lg=h1.querySelector('a'); lg.setAttribute('aria-label','X'); const d=document.createElement('div'); d.append(lg); h1.closest('nav').before(d); h1.remove(); } } /* (the new X's logo: a[aria-label=X] in a plain box above the menu, no h1, outside the nav) */
   const acct=bar.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]'); if(acct) acct.innerHTML='<button type="button" aria-label="Account menu" style="display:flex;align-items:center;gap:8px"><span><img alt="" src="/img/a7_normal.svg" width="40" height="40"></span><span id="newx-acctname"><span>Me</span> <span>@me_handle</span></span><span id="newx-acctdots">\u2026</span></button>'; }
 for(const [id,attrs] of [['SideNav_NewTweet_Button',{id:'sidebar-compose-post','aria-label':'Post'}],['AppTabBar_Home_Link',{'aria-label':'Home'}],['AppTabBar_Profile_Link',{'aria-label':'Profile'}],['SideNav_AccountSwitcher_Button',{}]]){ const e=document.querySelector('[data-testid="'+id+'"]'); if(!e) continue; e.removeAttribute('data-testid'); for(const k in attrs) e.setAttribute(k,attrs[k]); }
+if(/[?&]dock=1/.test(location.search)){ /* (?dock=1: Grok and Chat as the new X has them, seen 2026-12-13: a fixed [data-slot=xds-dock] the size of the window, straight in <body>, one [data-slot=xds-dock-window] each) */
+  const old=document.getElementById('drawer'); if(old) old.remove(); const d=document.createElement('div'); d.setAttribute('data-slot','xds-dock'); d.style.cssText='position:fixed;left:0;top:0;right:40px;bottom:40px;pointer-events:none';
+  d.innerHTML='<div data-slot="xds-dock-window" id="newx-grokw" style="position:absolute;right:70px;bottom:0;width:52px;height:52px;pointer-events:auto"><button type="button" data-slot="xds-dock-launcher" aria-label="Expand Grok" style="width:52px;height:52px">G</button></div><div data-slot="xds-dock-window" id="newx-chatw" style="position:absolute;right:0;bottom:0;width:52px;height:52px;pointer-events:auto"><button type="button" data-slot="xds-dock-launcher" aria-label="Chat (3 unread conversations)" style="width:52px;height:52px">M</button></div>';
+  document.body.append(d); }
+/* A profile's header as the new X has it (read on real X 2026-12-13, x.com/NASA): no box round it and no test ids; the banner link, a box with the
+   picture link, More (a Base UI menu trigger), the name, @handle, bio, the items (Joined is a link to /HANDLE/about) and the counts, then a box with
+   Message and Follow, each a sibling of the next and of the tab bar. Following is "Unfollow @handle" with the word Following and aria-haspopup="dialog"
+   (seen); the question it opens is a guess of its shape: a dialog in a Base UI portal at the end of <body> with an Unfollow button (not seen: not pressed). */
+{ const un=document.querySelector('[data-testid="UserName"]'), col=un&&document.querySelector('[data-testid="primaryColumn"]');
+  if(un){ let hdr=un; while(hdr.parentElement!==col) hdr=hdr.parentElement; const who=(/@(\\w+)/.exec(un.textContent)||[])[1];
+    const following=!!hdr.querySelector('[data-testid$="-unfollow"]'), hp=hdr.querySelector('a[href$="/header_photo"]');
+    const info=document.createElement('div'); info.id='newx-hinfo';
+    info.innerHTML='<div><a href="/'+who+'/photo" aria-label="Opens profile photo"><img alt="@'+who+'" src="/img/a7_normal.svg" width="60" height="60"></a><button type="button" data-slot="xds-menu-trigger" aria-label="More" aria-haspopup="menu" id="newx-hmore" style="width:36px;height:36px">…</button></div><div><span><h1 dir="auto" style="font-size:20px;margin:0">'+un.firstElementChild.textContent+'</h1></span><span><span dir="ltr">@'+who+'</span></span></div><div dir="auto"><span>Bio seven</span> <a href="https://example.org/" target="_blank" rel="noopener">example.org</a></div><div><div>Somewhere</div><a href="/'+who+'/about">Joined May 2010</a></div><div><a href="/'+who+'/following">12 Following</a> <a href="/'+who+'/verified_followers">34 Followers</a></div>';
+    const btns=document.createElement('div'); btns.id='newx-hbtns';
+    const fb=()=>window.__newxFollowing?'<button type="button" data-slot="xds-button" aria-haspopup="dialog" aria-label="Unfollow @'+who+'" id="newx-follow" style="min-width:80px;min-height:36px">Following</button>':'<button type="button" data-slot="xds-button" aria-label="Follow @'+who+'" id="newx-follow" style="min-width:80px;min-height:36px">Follow</button>';
+    window.__newxFollowing=following;
+    const draw=()=>{ btns.innerHTML='<button type="button" data-slot="xds-button" aria-label="Message" id="newx-msg" style="min-width:80px;min-height:36px">Message</button>'+fb(); };
+    draw(); hdr.replaceWith(hp,info,btns);
+    const act=(a)=>(window.__actions=window.__actions||[]).push(a);
+    document.addEventListener('click',(e)=>{ const b=e.target.closest&&e.target.closest('#newx-follow, #newx-msg, #newx-hmore'); if(!b||b.closest('#xmc-root')) return;
+      if(b.id==='newx-msg'){ act('message:'+who); return; }
+      if(b.id==='newx-hmore'){ for(const o of document.querySelectorAll('#newx-hmenu')) o.remove(); const r=b.getBoundingClientRect(), m=document.createElement('div'); m.id='newx-hmenu'; m.setAttribute('data-base-ui-portal',''); m.innerHTML='<div style="position:absolute;left:'+Math.round(r.left)+'px;top:'+Math.round(r.bottom+4)+'px;z-index:50"><div role="menu" style="background:#111;color:#fff;padding:8px;width:220px"><div role="menuitem">About this account</div><div role="menuitem">Copy link to profile</div></div></div>'; document.body.append(m); act('more:'+who); setTimeout(()=>document.addEventListener('pointerdown',(ev)=>{ if(!m.contains(ev.target)) m.remove(); },{once:true}),0); return; }
+      if(!window.__newxFollowing){ window.__newxFollowing=true; draw(); act('follow:'+who); return; }
+      const q=document.createElement('div'); q.id='newx-unq'; q.setAttribute('data-base-ui-portal',''); q.innerHTML='<div role="alertdialog" aria-modal="true" style="position:fixed;left:40%;top:30%;background:#111;color:#fff;padding:20px;z-index:50;width:260px;min-height:100px"><p>Unfollow @'+who+'?</p><button type="button" id="newx-unyes">Unfollow</button><button type="button" id="newx-unno">Cancel</button></div>'; document.body.append(q);
+      q.querySelector('#newx-unyes').onclick=()=>{ q.remove(); window.__newxFollowing=false; draw(); act('unfollow:'+who); };
+      q.querySelector('#newx-unno').onclick=()=>q.remove(); });
+  } }
 const pc=document.querySelector('[data-testid="primaryColumn"]'); if(pc){ const m=swap(pc,'main'); m.removeAttribute('data-testid'); m.style.display='block'; }
 for(const sp of document.querySelectorAll('[role="tab"] > span')){ const c=document.createElement('span'); c.setAttribute('aria-hidden','true'); c.className='invisible'; c.style.cssText='display:block;height:0;overflow:hidden;visibility:hidden;font-weight:700'; c.textContent=sp.textContent; sp.append(c); }
 for(const svg of bar.querySelectorAll('nav a svg')){ const w=document.createElement('span'), off=document.createElement('span'), on=document.createElement('span'); off.style.opacity='0'; off.style.position='absolute'; off.append(svg.cloneNode(true)); svg.replaceWith(w); on.append(svg); w.append(off,on); }
+/* Posts as the new X draws them (read on real X 2026-12-13): div[role=article][data-href] > article[role=none] in the timeline, a plain <article> in
+   div[tabindex=-1] for a post on its own page; parts with ids ending -author -time -text -counts; no <time>; no test ids; the row's buttons named
+   by aria-label ("3 Replies. Reply", "2 reposts. Repost(ed)", "5 Likes. Like(d)", "Bookmark" / "Remove bookmark", "Share") with aria-pressed. Every
+   old-style post the stand-in draws is turned into that as it is added; the pages' own toggles call __newxBtn to show the change the new way. */
+window.__newx=true;
+const LBL={reply:['Replies. Reply'],retweet:['reposts. Repost','reposts. Reposted'],unretweet:['reposts. Repost','reposts. Reposted'],like:['Likes. Like','Likes. Liked'],unlike:['Likes. Like','Likes. Liked'],bookmark:['Bookmark','Remove bookmark'],removeBookmark:['Bookmark','Remove bookmark']};
+const ON={unretweet:1,unlike:1,removeBookmark:1};
+window.__newxBtn=(b)=>{ const k=b.getAttribute('data-testid'); if(!k||!LBL[k]) return; const on=!!ON[k], l=LBL[k]; b.removeAttribute('data-testid'); if(k!=='reply') b.setAttribute('aria-pressed',String(on)); b.setAttribute('aria-label', /^(bookmark|removeBookmark)$/.test(k)?l[on?1:0]:(k==='reply'?'3 '+l[0]:(/retweet/.test(k)?'2 ':'5 ')+l[on?1:0])); if(/retweet/.test(k)) b.setAttribute('aria-haspopup','menu'); };
+let seq=0;
+const conv=(art)=>{ if(art.closest('#xmc-root')||art.hasAttribute('data-newx')) return; const tl=[...art.querySelectorAll('a[href*="/status/"]')].find((a)=>a.querySelector('time')); if(!tl) return;
+  const id=tl.getAttribute('href').split('/').pop(), p='_R_'+(++seq)+'_', focal=art.getAttribute('tabindex')==='-1';
+  art.setAttribute('data-newx',''); art.removeAttribute('data-testid');
+  const w=document.createElement('div'); art.before(w); w.append(art);
+  if(focal){ w.setAttribute('tabindex','-1'); w.setAttribute('data-navigation-stop',''); art.removeAttribute('tabindex'); }
+  else { art.setAttribute('role','none'); art.removeAttribute('tabindex'); w.setAttribute('role','article'); w.setAttribute('tabindex','0'); w.setAttribute('data-href',tl.getAttribute('href')); w.id=p+'w'; const cell=w.parentElement; if(cell&&cell.getAttribute('data-testid')==='cellInnerDiv') cell.removeAttribute('data-testid'); }
+  tl.textContent='Dec 5'; if(!focal) tl.id=p+'-time';
+  const au=document.createElement('div'); au.innerHTML='<a href="/user'+(id%9)+'">User</a> <a href="/user'+(id%9)+'">@user'+(id%9)+'</a>'; if(!focal) au.id=p+'-author'; tl.before(au);
+  const tx=art.querySelector('[data-testid="tweetText"],[lang]'); if(tx){ tx.removeAttribute('data-testid'); tx.setAttribute('dir','auto'); tx.setAttribute('lang','en'); if(!focal) tx.id=p+'-text'; }
+  const g=art.querySelector('[role="group"]'); if(g){ if(!focal&&id%2) g.id=p+'-counts'; /* (Home's rows on real X: some without the id) */
+    if(id%3===0){ const v=document.createElement('div'); v.setAttribute('role','group'); v.setAttribute('aria-label','Video'); v.innerHTML='<button type="button" aria-label="View media">v</button><button type="button" aria-label="Play">p</button>'; v.querySelector('button').onclick=()=>{ (window.__actions=window.__actions||[]).push('viewmedia:'+id); }; g.before(v); } g.setAttribute('aria-label','3 replies, 2 reposts, 5 likes'); for(const b of g.querySelectorAll('button[data-testid]')){ if(b.getAttribute('data-testid')==='retweet'||b.getAttribute('data-testid')==='unretweet') b.dataset.rt=id; window.__newxBtn(b); }
+    const s=document.createElement('button'); s.type='button'; s.setAttribute('data-engagement-action','share'); s.setAttribute('aria-haspopup','menu'); s.setAttribute('aria-label','Share'); s.textContent='s'; const x=document.createElement('button'); x.type='button'; x.textContent='\u2026'; g.append(s,x); }
+  if(!focal) w.setAttribute('aria-labelledby',p+'-author '+p+'-time '+p+'-text '+p+'-counts');
+};
+const convAll=(root)=>{ if(root.matches&&root.matches('article[data-testid="tweet"]')) conv(root); if(root.querySelectorAll) for(const a of root.querySelectorAll('article[data-testid="tweet"]')) conv(a); };
+convAll(document.body); new MutationObserver((ms)=>{ for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1) convAll(n); }).observe(document.body,{childList:true,subtree:true});
+/* Repost opens a small menu (not seen on real X: a guess of its shape, [role=menu] of [role=menuitem] at the end of the body) */
+document.addEventListener('click',(e)=>{ const b=e.target.closest&&e.target.closest('button[data-rt]'); if(!b||b.closest('#xmc-root')) return; const on=b.getAttribute('aria-pressed')==='true', id=b.dataset.rt;
+  for(const o of document.querySelectorAll('#newx-rtmenu')) o.remove(); const m=document.createElement('div'); m.id='newx-rtmenu'; m.setAttribute('role','menu'); m.setAttribute('data-base-ui-portal',''); m.innerHTML='<div role="menuitem">'+(on?'Undo repost':'Repost')+'</div><div role="menuitem">Quote</div>'; document.body.append(m);
+  m.firstChild.addEventListener('click',()=>{ m.remove(); b.setAttribute('aria-pressed',String(!on)); b.setAttribute('aria-label','2 reposts. '+(on?'Repost':'Reposted')); (window.__actions=window.__actions||[]).push('rt:'+id); });
+  m.lastChild.addEventListener('click',()=>{ m.remove(); (window.__actions=window.__actions||[]).push('quote:'+id); }); });
 const sd=document.querySelector('[data-testid="sidebarColumn"]'); if(sd){ sd.removeAttribute('data-testid'); const a=swap(sd,'aside'); const css=document.createElement('style'); css.textContent='#newx-stick{position:sticky;top:0;height:40px}#newx-fade{position:absolute;left:0;right:0;top:0;bottom:-12px;pointer-events:none;z-index:-1}'; document.head.append(css); const w=document.createElement('div'); w.id='newx-stick'; const f=document.createElement('div'); f.id='newx-fade'; w.append(f); a.prepend(w); }
 })();</script>`;
 

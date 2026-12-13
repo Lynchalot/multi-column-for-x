@@ -1,7 +1,7 @@
 /* Multi-Column for X */
 html.xmc-on [data-testid="primaryColumn"] { opacity: 0 !important; pointer-events: none !important; }
 /* while we click X's repost menu for you, keep it from flashing on screen */
-html.xmc-acting #layers { opacity: 0 !important; pointer-events: none !important; }
+html.xmc-acting :is(#layers, body > [data-base-ui-portal]) { opacity: 0 !important; pointer-events: none !important; } /* (the new X has no #layers: its menus and questions are Base UI portals at the end of <body>) */
 
 #xmc-root {
   --xmc-muted: color-mix(in srgb, var(--xmc-fg) 58%, transparent);

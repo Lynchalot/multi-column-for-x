@@ -5,7 +5,7 @@ var XMCParse = (function () {
   'use strict';
 
   // X renames operations now and then, so match by family rather than an exact list
-  const FEED_OPS = /Timeline|^UserTweets|^UserMedia|^UserHighlights|^Likes$|^Bookmarks|^CommunityTweets|^ExplorePage/;
+  const FEED_OPS = /Timeline|^UserTweets|^UserMedia|^UserHighlights|^Likes$|^Bookmarks|^CommunityTweets|^ExplorePage|^SearchByRawQuery$/; // (SearchByRawQuery: the new X's search, seen 2026-12-13)
   const NOT_FEEDS = /Notification|Lists?Management|Trends|ExploreSidebar|Discover|Topics?|Spaces?|AudioSpace|Jobs|Pinned|Sidebar/;
   // People lists: Followers, Following, who a profile is followed by that you know, a List's members: the items are people, drawn as cards of their own
   const PEOPLE_OPS = /^(Followers|Following|BlueVerifiedFollowers|FollowersYouKnow|ListMembers|ListSubscribers)$/;
@@ -29,7 +29,7 @@ var XMCParse = (function () {
   const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
   // what makes two responses part of the same feed (everything except paging)
   const feedKeyOf = (op, v) => [op, v.rawQuery || '', v.product || '', v.listId || '', v.userId || '',
-    v.bookmark_collection_id || '', v.communityId || ''].join('|');
+    v.bookmark_collection_id || '', v.communityId || ''].join('|') + (v.screenName ? '|@' + String(v.screenName).toLowerCase() : ''); // (the new X asks for a profile by its handle)
 
   // ---- generic JSON walking (robust to X moving things around) ----
   function collectInstructions(json) {
@@ -250,11 +250,17 @@ var XMCParse = (function () {
   }
 
   // What the parser read and what it let go, over the whole page load: a change in X's shape then shows as a number (diagnostics, `parse`)
-  const stats = { responses: 0, entries: 0, tweetItems: 0, tweets: 0, dropped: { noResult: 0, noLegacy: 0, noAuthor: 0, noId: 0, noText: 0, unreadable: 0 }, itemTypes: {}, ops: {}, ignoredOps: {} };
+  const stats = { responses: 0, entries: 0, tweetItems: 0, tweets: 0, dropped: { noResult: 0, noLegacy: 0, noAuthor: 0, noId: 0, noText: 0, unreadable: 0 }, stubs: 0, itemTypes: {}, ops: {}, ignoredOps: {} };
   const drop = (why) => { stats.dropped[why]++; return null; };
   // One post that cannot be read is let go (and counted), not the page's worth of posts it came with
   function normalizeTweet(result, depth) {
     try { return readTweet(result, depth); } catch { return drop('unreadable'); }
+  }
+  // The new X sends Grok's translation of a post in another language with the post (seen 2026-12-13 on Home: `grok_translated_post_with_availability`,
+  // `{ is_available, data: { translation, source_language, preview_translation, entities } }`; `translation` is the whole post, a long one too)
+  function grokTranslation(r) {
+    const g = r.grok_translated_post_with_availability, d = g && g.is_available && g.data;
+    return d && typeof d.translation === 'string' && d.translation.trim() ? { text: d.translation, from: String(d.source_language || '') } : null;
   }
   function readTweet(result, depth) {
     depth = depth || 0;
@@ -266,7 +272,10 @@ var XMCParse = (function () {
     if (!author) return drop('noAuthor');
     const id = r.rest_id || legacy.id_str;
     if (!id) return drop('noId');
-    if (typeof legacy.full_text !== 'string' && !(r.note_tweet && r.note_tweet.note_tweet_results)) stats.dropped.noText++; // (kept, with no words: counted)
+    if (typeof legacy.full_text !== 'string' && !(r.note_tweet && r.note_tweet.note_tweet_results)) { // (kept, with no words: counted)
+      if (depth >= 2) stats.stubs++; // a quote inside a quote: X sends only who wrote it (seen 2026-12-13 on every page with one), so nothing is missing
+      else stats.dropped.noText++;
+    }
 
     // a repost wraps the original; show the original with "X reposted" on top
     const rtRaw = legacy.retweeted_status_result && legacy.retweeted_status_result.result;
@@ -313,6 +322,7 @@ var XMCParse = (function () {
       replyToId: legacy.in_reply_to_status_id_str || '',
       lang: legacy.lang || '',
       card: parseCard(r, legacy),
+      xlate: grokTranslation(r),
     };
   }
 
@@ -421,7 +431,7 @@ var XMCParse = (function () {
     const user = parseUser(u);
     if (!user) return null;
     const legacy = u.legacy || {}, core = u.core || {};
-    const ents = legacy.entities || {};
+    const ents = legacy.entities || (u.profile_bio && u.profile_bio.entities) || {}; // (the new X, seen 2026-12-13: the bio's links are under profile_bio)
     const bio = (u.profile_bio && u.profile_bio.description) || legacy.description || '';
     const loc = (u.location && u.location.location) || legacy.location || '';
     const site = ents.url && ents.url.urls && ents.url.urls[0];
@@ -430,10 +440,10 @@ var XMCParse = (function () {
     return {
       handle: user.handle, name: user.name, blue: user.blue, verified: user.verified,
       avatar: ((u.avatar && u.avatar.image_url) || legacy.profile_image_url_https || '').replace(/_(normal|bigger)\./, '_400x400.'),
-      banner: legacy.profile_banner_url ? legacy.profile_banner_url + '/600x200' : '',
+      banner: legacy.profile_banner_url ? legacy.profile_banner_url + '/600x200' : (u.banner && u.banner.image_url) || '',
       bio: expandLinks(bio, ents.description && ents.description.urls),
       location: loc, site: site ? (site.display_url || site.expanded_url || '') : '',
-      joined: parseDate(core.created_at || legacy.created_at),
+      joined: typeof core.created_at_ms === 'number' ? core.created_at_ms : parseDate(core.created_at || legacy.created_at),
       followers: num(legacy.followers_count, counts.followers), following: num(legacy.friends_count, counts.following), posts: num(legacy.statuses_count, u.tweet_count),
     };
   }

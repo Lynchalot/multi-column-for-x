@@ -230,10 +230,15 @@ browserTest('an open panel kept in X\'s own page (not under #layers) is on top t
 
 // ---- going through posts without stopping (0.36.0) ----
 // (the stand-in's home feed: post 90000 - k, of kind k % 8: text, photo, three photos, video, GIF, repost, quote, long note; this browser can't decode the test videos, so play() is stood in for)
-const openPostText = (page) => page.evaluate(() => { const v = document.querySelector('.xmc-view'); return v ? v.innerText : ''; });
+const openPostText = (page) => page.evaluate(() => { const v = document.querySelector('.xmc-view:not(.xmc-out)') || document.querySelector('.xmc-view'); return v ? v.innerText : ''; }); // (the open one, not one still fading out after Esc)
 const openPostId = async (page) => { const m = /(?:tweet|number) (\d+)\b/.exec(await openPostText(page)); return m ? m[1] : ''; };
 const standInPlay = (page) => page.evaluate(() => { window.__plays = []; HTMLMediaElement.prototype.play = function () { if (this.dataset.video) window.__plays.push({ muted: this.muted, loop: this.loop, video: this.dataset.video }); return Promise.resolve(); }; });
-const openCard = async (page, id) => { await page.locator('.xmc-card', { hasText: 'tweet ' + id + ' kind' }).first().locator('.xmc-text').click(); await page.waitForSelector('.xmc-view', { timeout: 8000 }); };
+// (the card of that post itself, picked by its id: a card that quotes it has its words too, and is sometimes drawn first)
+const openCard = async (page, id) => {
+  const mine = await page.evaluate((i) => { for (const c of document.querySelectorAll('[data-xmc-pick]')) c.removeAttribute('data-xmc-pick'); const t = window.__xmc.view.cards.find((x) => String(x.id) === String(i) && x.el && x.el.isConnected); if (t) t.el.setAttribute('data-xmc-pick', '1'); return !!t; }, id);
+  await (mine ? page.locator('.xmc-card[data-xmc-pick] .xmc-text').first() : page.locator('.xmc-card', { hasText: 'tweet ' + id + ' kind' }).first().locator('.xmc-text')).click();
+  await page.waitForSelector('.xmc-view:not(.xmc-out)', { timeout: 8000 });
+};
 
 browserTest('stepping through posts skips the ones already read when asked, and not otherwise', async (e) => {
   for (const skip of [true, false]) {
@@ -1855,6 +1860,26 @@ browserTest('Grok\'s floating button lines up beside Chat\'s even when its wrapp
   });
 });
 
+browserTest('the new X: a profile whose first posts come inside the page (no request) gets columns, and its later pages join the same feed', async (e) => {
+  const h = await e.open('/user5?newx=1&stream=1', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    assert.equal(await page.evaluate(() => window.__streamed), true, 'the stand-in took its first page from the page itself');
+    await page.waitForFunction(() => window.__xmc.view.cards.length >= 10, null, { timeout: 20000 });
+    const st = await page.evaluate(() => ({ failed: window.__xmc.state.failed, key: window.__xmc.view.feedKey }));
+    assert.ok(!st.failed, 'no fail-open: ' + st.failed);
+    assert.match(st.key, /^UserOriginalsTimeline\|.*@user5$/, st.key);
+    await page.waitForSelector('.xmc-profile:not([hidden]) .xmc-pname', { timeout: 10000 });
+    const head = await page.locator('.xmc-profile').innerText();
+    for (const part of ['Streamed Five', 'A bio that came inside the page', 'Low Orbit', 'Joined June 2008', '4,321', '12 Following']) assert.ok(head.replace(/4\.3K/, '4,321').includes(part), part + ' in the header (the profile came inside the page too): ' + head);
+    const before = await page.evaluate(() => window.__xmc.view.cards.length);
+    await page.evaluate(() => { const s = document.querySelector('.xmc-scroller'); s.scrollTop = s.scrollHeight; });
+    await page.waitForFunction((n) => window.__xmc.view.cards.length > n, before, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => window.__xmc.view.feedKey), st.key, 'the next page went into the same feed');
+  });
+}, 120000);
+
 browserTest('a profile\'s header (name, bio, counts) is shown above its posts, and its name stays in the top bar', async (e) => {
   const h = await e.open('/user5/');
   await checked(h, async () => {
@@ -1914,12 +1939,46 @@ browserTest('a profile\'s header is a copy of X\'s own: its links open, and its 
     await page.locator('.xmc-profile [role="button"]', { hasText: 'Joined' }).click();
     await page.waitForSelector('[data-testid="aboutpop"]', { timeout: 5000 });
     await page.waitForFunction(() => { const p = document.querySelector('[data-testid="aboutpop"]'), j = [...document.querySelectorAll('.xmc-profile [role="button"]')].find((x) => /Joined/.test(x.textContent)); if (!p || !j) return false; const a = p.getBoundingClientRect(), b = j.getBoundingClientRect(); return Math.abs(a.left - b.left) < 20 && a.top >= b.bottom - 2 && a.top < b.bottom + 40; }, null, { timeout: 4000 });
-    await page.mouse.click(5, 5); await page.evaluate(() => document.querySelectorAll('#layers > *').forEach((x) => x.remove()));
+    await page.evaluate(() => document.querySelectorAll('#layers > *').forEach((x) => x.remove())); // (it used to press the page's top left corner to close it: that is X's logo, which goes Home before the logo's fold toggle is set up)
     // a button presses X's real one (Unfollow is asked on the card first, and then X's own button and question are pressed)
     await page.locator('.xmc-profile [data-testid="user7-unfollow"]').click();
     await page.waitForFunction(() => /Unfollow @user7\?/.test(document.getElementById('xmc-toast').textContent), null, { timeout: 4000 });
     await page.locator('#xmc-toast .xmc-undo').click();
     await page.waitForFunction(() => window.__unfollowPressed === 1 && window.__unfollowed === 1, null, { timeout: 8000 });
+  });
+});
+
+browserTest('the new X: a profile\'s header (siblings of the tab bar, no test ids) is copied, and Message, Follow, Unfollow and More press X\'s own', async (e) => {
+  const h = await e.open('/user7/?newx=1', { width: 1600, height: 900, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('.xmc-profile.xmc-native', { timeout: 8000 });
+    const text = await page.locator('.xmc-profile').innerText();
+    for (const part of ['Seven Name', '@user7', 'Bio seven', 'Joined May 2010', '12 Following', '34 Followers', 'Message', 'Following']) assert.ok(text.includes(part), part + ' in: ' + text);
+    assert.equal(await page.locator('.xmc-profile [id]').count(), 0, 'no duplicate ids');
+    const acts = () => page.evaluate(() => (window.__actions || []).join(' '));
+    await page.locator('.xmc-profile button', { hasText: 'Message' }).click();
+    await page.waitForFunction(() => (window.__actions || []).includes('message:user7'), null, { timeout: 4000 });
+    // Following (aria-haspopup="dialog", as on the new X): X's own question comes up in front of the columns, and is answered there
+    await page.locator('.xmc-profile button', { hasText: 'Following' }).click();
+    await page.waitForSelector('#newx-unq [role="alertdialog"]', { timeout: 4000 });
+    await page.waitForTimeout(700); // (past any out-of-sight press, which would hide it)
+    const front = await page.evaluate(() => { const q = document.querySelector('#newx-unq [role="alertdialog"]'), r = q.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { onTop: q.contains(hit), shown: getComputedStyle(q.parentElement).opacity, toast: !document.getElementById('xmc-toast').hidden && /Unfollow/.test(document.getElementById('xmc-toast').textContent) }; });
+    assert.deepEqual(front, { onTop: true, shown: '1', toast: false }, 'X\u2019s question is in front, and not asked again on the card');
+    assert.equal(await acts(), 'message:user7', 'nothing pressed in it for the person');
+    await page.locator('#newx-unyes').click();
+    await page.waitForFunction(() => (window.__actions || []).includes('unfollow:user7'), null, { timeout: 8000 }).catch(async () => assert.fail('not unfollowed: ' + await acts()));
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-profile button')].some((b) => b.textContent.trim() === 'Follow'), null, { timeout: 4000 });
+    // Follow presses X's at once
+    await page.locator('.xmc-profile button', { hasText: /^Follow$/ }).click();
+    await page.waitForFunction(() => (window.__actions || []).includes('follow:user7'), null, { timeout: 4000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-profile button')].some((b) => b.textContent.trim() === 'Following'), null, { timeout: 4000 });
+    // More: X's menu comes up under the card's button, where it can be seen
+    await page.locator('.xmc-profile button[aria-label="More"]').click();
+    await page.waitForSelector('#newx-hmenu [role="menu"]', { timeout: 4000 });
+    const r = await page.waitForFunction(() => { const m = document.querySelector('#newx-hmenu [role="menu"]'), b = document.querySelector('.xmc-profile button[aria-label="More"]'); if (!m || !b) return false; const a = m.getBoundingClientRect(), c = b.getBoundingClientRect(); const top = document.elementFromPoint(a.left + 10, a.top + 10); return Math.abs(a.top - c.bottom) < 30 && m.contains(top); }, null, { timeout: 4000 }).then(() => true, () => false);
+    assert.ok(r, 'the menu sits under the card\'s More, on top');
   });
 });
 
@@ -2334,6 +2393,31 @@ browserTest('reloading a page that showed columns never shows X\'s own timeline,
       const frame = () => {
         if (!document.documentElement.classList.contains('xmc-on')) {
           for (const sel of ['[data-testid="primaryColumn"]', '[data-testid="sidebarColumn"]', 'header[role="banner"]']) if (vis(document.querySelector(sel))) window.__seen.push(sel);
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await page.reload();
+    await e.ready(page);
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(() => [...new Set(window.__seen)]), [], 'X\'s own page was drawn before the columns');
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-veil')), false, 'the cover is lifted');
+  });
+});
+
+browserTest('the new X: reloading a page that showed columns never shows X\'s own timeline, menu or sidebar first (none of them has a test id yet)', async (e) => {
+  const h = await e.open('/home/?newx=1', { settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => localStorage.getItem('xmcVeil') === '/home/', null, { timeout: 8000 });
+    await page.context().addInitScript(() => {
+      window.__seen = [];
+      const vis = (el) => { if (!el) return false; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02 && r.width > 20 && r.height > 20; };
+      const frame = () => {
+        if (!document.documentElement.classList.contains('xmc-on')) {
+          for (const sel of ['main', 'aside', 'nav[aria-label="Primary"]']) if (vis(document.querySelector(sel))) window.__seen.push(sel);
         }
         requestAnimationFrame(frame);
       };
@@ -4131,6 +4215,32 @@ browserTest('when the script keeps stopping with an error in the steps that draw
   });
 }, 60000);
 
+browserTest('the new X: Grok and Chat in its dock (outside the page root, no #layers) are found, and "Hide the floating Grok button" hides Grok and leaves Chat', async (e) => {
+  const h = await e.open('/home/?newx=1&dock=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true, hideGrokDrawer: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => document.getElementById('newx-grokw').dataset.xmcGrok === '1' && document.getElementById('newx-chatw').dataset.xmcDm === '1', null, { timeout: 10000 });
+    assert.equal(await page.locator('#newx-grokw').isVisible(), false, 'Grok is hidden');
+    assert.equal(await page.locator('#newx-chatw').isVisible(), true, 'Chat is not');
+  });
+}, 120000);
+
+browserTest('the new X: its logo (a plain link above the menu, no h1) folds the menu to icons and back', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    assert.equal(await page.evaluate(() => !document.querySelector('h1')), true, 'the stand-in has no h1');
+    await page.waitForSelector('[data-xmc-bar="nav"] a[href="/home"][data-xmc-logo]', { timeout: 10000 });
+    await page.locator('[data-xmc-bar="nav"] a[data-xmc-logo]').click();
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-rail'), null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => location.pathname), '/home/', 'pressing the logo did not leave the page');
+    await page.locator('[data-xmc-bar="nav"] a[data-xmc-logo]').click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-rail'), null, { timeout: 5000 });
+  });
+}, 120000);
+
 browserTest('the logo folds the menu from the keyboard too, and goes back to being a link to Home when the columns are off', async (e) => {
   const h = await e.open('/home/', { width: 1500, height: 850 });
   await checked(h, async () => {
@@ -4385,6 +4495,20 @@ browserTest('Translate waits for X to draw its Translate control (it appears a m
     await page.evaluate(() => { window.__xlLate = 2500; });
     await page.evaluate(() => window.__xmc.view.cards.find((x) => x.lang === 'ja' && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')).el.querySelector('.xmc-translate').click());
     await page.waitForSelector('.xmc-view:not(.xmc-out) .xmc-vside .xmc-xlate:not([hidden])', { timeout: 30000 });
+  });
+}, 120000);
+
+browserTest('the new X: Translate finds the post on X\u2019s page and reads the translated words from the new box X draws (no lang on it)', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => { window.__xlShow = true; }); // (the new X words it "Show translation")
+    await page.evaluate(() => window.__xmc.view.cards.find((x) => x.lang === 'ja' && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')).el.querySelector('.xmc-translate').click());
+    const side = '.xmc-view:not(.xmc-out) .xmc-vside';
+    await page.waitForSelector(side + ' .xmc-xlate:not([hidden])', { timeout: 30000 });
+    assert.match(await page.locator(side + ' .xmc-xlate').innerText(), /Translated: Post /);
   });
 }, 120000);
 
@@ -5150,14 +5274,14 @@ browserTest('Reels on a profile: a Reels button in the bar starts at the first p
   await checked(menu, async () => {
     const { page } = menu;
     await e.ready(page);
-    const card = page.locator('.xmc-card').nth(3);
-    const id = await card.evaluate((c) => (/(?:tweet|number) (\d+)\b/.exec(c.innerText) || [])[1]);
+    const id = await page.locator('.xmc-card').nth(3).evaluate((c) => { c.dataset.xmcPick = '1'; return String(window.__xmc.view.cards.find((t) => t.el === c).id); }); // (the card's own post; marked, because nth is looked up again at each use and the cards are laid out again as more come)
+    const card = page.locator('.xmc-card[data-xmc-pick]');
     await card.hover();
     await card.locator('[data-act="more"]').click();
     await page.locator('.xmc-menu button', { hasText: 'Open in Reels from here' }).click();
     await page.waitForSelector('#xmc-root.xmc-reels .xmc-view', { timeout: 8000 });
     await page.waitForTimeout(500);
-    assert.equal(await openPostId(page), id, 'at that post');
+    assert.equal(await page.evaluate(() => String(window.__xmc.postView.t.id)), id, 'at that post'); // (by the open post itself: a post in a thread shows the one above first, and its number is read first from the words)
   });
   const off = await e.open('/user7/', { settings: { cols: 3, reelsProfiles: false }, width: 1700, height: 900 });
   await checked(off, async () => {
@@ -5707,6 +5831,12 @@ browserTest('Reels on Bookmarks and Search: the button is in the bar, it opens a
     const h = await e.open(path, { width: 1700, height: 900, settings: { v: 10, hintSeen: true, cols: 3 } });
     await checked(h, async () => {
       const { page } = h;
+      if (path === '/search/') { // (Search is X's own page until the Columns pill is pressed, as Explore is)
+        await page.waitForSelector('#xmc-pill', { state: 'visible', timeout: 8000 });
+        await page.waitForTimeout(1500);
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-on')), false, 'X\u2019s own search page to begin with');
+        await page.click('#xmc-pill');
+      }
       await e.ready(page);
       await page.waitForSelector('.xmc-reelsbtn:not([hidden])', { timeout: 8000 });
       await page.locator('.xmc-reelsbtn').click();
@@ -5842,7 +5972,8 @@ browserTest('u opens the post this one quotes, from the open post or the ringed 
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    const openMine = async (id) => { await page.locator('.xmc-card', { hasText: 'tweet ' + id + ' kind' }).first().locator('.xmc-text').first().click(); await page.waitForSelector('.xmc-view', { timeout: 8000 }); }; // (a quote has a text of its own)
+    // (the card of that post itself: a card that quotes it has its words too, and is sometimes drawn first)
+    const openMine = async (id) => { await page.evaluate((i) => { for (const c of document.querySelectorAll('[data-xmc-pick]')) c.removeAttribute('data-xmc-pick'); window.__xmc.view.cards.find((x) => String(x.id) === i).el.setAttribute('data-xmc-pick', '1'); }, id); await page.locator('.xmc-card[data-xmc-pick] .xmc-text').first().click(); await page.waitForSelector('.xmc-view', { timeout: 8000 }); }; // (a quote has a text of its own)
     const pair = await page.evaluate(() => { const t = window.__xmc.view.cards.find((x) => x.quoted && !x.quoted.unavailable); return t ? { id: String(t.id), q: String(t.quoted.id) } : null; });
     assert.ok(pair, 'the stand-in has a quote');
     const plain = await page.evaluate(() => String(window.__xmc.view.cards.find((x) => !x.quoted && !x.replyToId && !x.parent).id));
@@ -6797,6 +6928,49 @@ browserTest('the new X, menu folded: the More button\u2019s name and the account
   });
 }, 60000);
 
+browserTest('the new X\u2019s posts (no test ids, buttons named by aria-label and aria-pressed): like, bookmark, repost and a comment\u2019s like press X\u2019s own buttons', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1600, height: 900, settings: { v: 10, hintSeen: true, commentsIn: 'card' } });
+  await checked(h, async () => {
+    const { page } = h;
+    assert.ok(await page.evaluate(() => !!document.querySelector('div[role="article"][data-href] > article[role="none"]') && !document.querySelector('[data-testid="like"], [data-testid="cellInnerDiv"]')), 'the stand-in\u2019s posts are the new X\u2019s');
+    await e.ready(page);
+    // what the extension looks for on X's page is all there (diagnostics' probe, every 5 s)
+    await page.waitForFunction(() => { const p = JSON.parse(window.__xmc.diagnostics()).features.probe; return p && p.xPosts > 0; }, null, { timeout: 12000 });
+    const p = JSON.parse(await page.evaluate(() => window.__xmc.diagnostics())).features.probe;
+    assert.deepEqual({ like: p.like, repost: p.repost, bookmark: p.bookmark, reply: p.reply, text: p.text, timeLink: p.timeLink }, { like: true, repost: true, bookmark: true, reply: true, text: true, timeLink: true });
+    assert.equal(await page.evaluate(() => document.querySelectorAll('[role="group"][aria-label="Video"] [data-testid]').length), 0, 'a video player\u2019s buttons are not the row\u2019s');
+    assert.ok(await page.evaluate(() => document.querySelectorAll('[role="group"][aria-label="Video"]').length > 0), 'the stand-in has video players');
+    const id = await page.evaluate(() => window.__xmc.view.cards.find((t) => t.el && t.el.isConnected && !t.isRepost).id);
+    const press = (act) => page.evaluate(([i, a]) => window.__xmc.view.cards.find((t) => t.id === i).el.querySelector(`.xmc-actions [data-act="${a}"]`).click(), [id, act]);
+    const on = (act) => page.evaluate(([i, a]) => window.__xmc.view.cards.find((t) => t.id === i).el.querySelector(`.xmc-actions [data-act="${a}"]`).classList.contains('on'), [id, act]);
+    await press('like');
+    await page.waitForFunction((i) => (window.__actions || []).includes('liked:' + i), id, { timeout: 15000 });
+    assert.equal(await on('like'), true, 'the heart shows it');
+    await page.waitForFunction((i) => { const a = document.querySelector('div[role="article"][data-href$="/' + i + '"] button[aria-pressed][aria-label$="Liked"]'); return !!a; }, id, { timeout: 4000 });
+    await press('like'); // and back: X now says "Liked", so the extension must press it as the unlike button
+    await page.waitForFunction((i) => (window.__actions || []).filter((x) => x === 'liked:' + i).length === 2, id, { timeout: 15000 });
+    assert.equal(await on('like'), false, 'unliked');
+    await press('bookmark');
+    await page.waitForFunction((i) => (window.__actions || []).includes('bm:' + i), id, { timeout: 15000 });
+    await page.evaluate(() => { window.__rtSeen = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.id === 'newx-rtmenu') window.__rtSeen.push(getComputedStyle(n).opacity); }).observe(document.body, { childList: true }); });
+    await press('repost');
+    await page.locator('.xmc-menu button', { hasText: /^Repost$/ }).click();
+    await page.waitForFunction((i) => (window.__actions || []).includes('rt:' + i), id, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#newx-rtmenu').length), 0, 'X\u2019s menu was answered');
+    assert.deepEqual(await page.evaluate(() => window.__rtSeen), ['0'], 'X\u2019s menu (a Base UI portal at the end of <body>) did not show while it was pressed for us');
+    assert.equal(await on('repost'), true, 'reposted');
+    // a comment's like: X's hidden page goes to the post and presses the comment's own button there
+    await page.evaluate((i) => window.__xmc.view.cards.find((t) => t.id === i).el.querySelector('.xmc-actions [data-act="reply"]').click(), id);
+    await page.waitForSelector('.xmc-replies .xmc-ritem', { timeout: 20000 });
+    const cid = await page.evaluate((i) => window.__xmc.state.details.get(i).replies[0].id, id);
+    await page.waitForFunction(() => location.pathname === '/home/', null, { timeout: 8000 });
+    await page.locator('.xmc-replies .xmc-rlike').first().click();
+    await page.waitForFunction((c) => (window.__actions || []).includes('liked:' + c), cid, { timeout: 15000 });
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-acting') && location.pathname === '/home/', null, { timeout: 8000 });
+    assert.equal(await page.evaluate(() => (window.__actions || []).filter((x) => /^viewmedia:/.test(x)).length), 0, 'no video was opened instead');
+  });
+}, 90000);
+
 browserTest('a profile has its own search in the top bar: the words, from that account, on X\u2019s search page', async (e) => {
   const h = await e.open('/user5', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
   await checked(h, async () => {
@@ -6836,5 +7010,55 @@ browserTest('the new X (no header, almost no test ids, data from /graphql/ID/Op)
     assert.ok(fade.h < 100, 'the fade stays the height of its box: ' + JSON.stringify(fade));
     await page.click('#xmc-pill'); // and the button still turns them off
     await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 4000 });
+  });
+}, 60000);
+
+browserTest('the new X: one of its menus (a Base UI portal at the end of <body>) over the pinned menu is not taken for a broken pin', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { const p = document.createElement('div'); p.setAttribute('data-base-ui-portal', ''); p.innerHTML = '<div role="presentation" data-base-ui-inert="" style="position:fixed;inset:0;z-index:50"></div>'; document.body.append(p); });
+    await page.waitForTimeout(4000);
+    const r = await page.evaluate(() => ({ pinned: document.documentElement.classList.contains('xmc-pinnav'), unpins: JSON.parse(window.__xmc.diagnostics()).panels.unpins.nav }));
+    assert.deepEqual(r, { pinned: true, unpins: {} }, 'the menu stayed pinned');
+  });
+});
+
+browserTest('the new X (no #react-root): a colour theme that leaves its text unreadable still switches itself off', async (e) => {
+  const bad = await e.open('/user/status/90001/?newx=1', { settings: { v: 11, hintSeen: true, theme: 'catppuccin-mocha' } });
+  await checked(bad, async () => {
+    const { page } = bad;
+    await page.waitForFunction(() => window.__xmc && document.getElementById('xmc-xtheme-css'));
+    assert.equal(await page.evaluate(() => !!document.getElementById('react-root')), false, 'the stand-in has no #react-root, as the new X');
+    await page.evaluate(() => {
+      XMCSite.setRepair(false);
+      document.body.style.backgroundColor = 'rgb(0, 0, 0)';
+      const sheet = document.getElementById('react-native-stylesheet').sheet;
+      sheet.insertRule('.r-u-text{color:rgba(0,0,0,1.00)}', sheet.cssRules.length);
+      const box = document.querySelector('main');
+      for (let i = 0; i < 60; i++) { const d = document.createElement('div'); d.className = 'r-u-text'; d.textContent = 'text ' + i; box.prepend(d); }
+    });
+    await page.waitForFunction(() => !document.getElementById('xmc-xtheme-css'), null, { timeout: 15000 });
+  });
+}, 60000);
+
+browserTest('the new X: a post that came with Grok’s translation is translated at once, with no visit to X’s page; one without still goes the old way', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true, autoTranslate: false } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.some((x) => x.xlate && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')), null, { timeout: 15000 });
+    const id = await page.evaluate(() => { const t = window.__xmc.view.cards.find((x) => x.xlate && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')); t.el.dataset.xmcPick = '1'; return t.id; });
+    const t0 = Date.now();
+    await page.evaluate(() => { window.__xl = 0; document.querySelector('.xmc-card[data-xmc-pick] .xmc-translate').click(); });
+    await page.waitForSelector('.xmc-xlate:not([hidden])', { timeout: 5000 });
+    const ms = Date.now() - t0;
+    const r = await page.evaluate(() => ({ text: document.querySelector('.xmc-xlate:not([hidden])').innerText, xl: window.__xl, onPost: /\/status\//.test(location.pathname) }));
+    assert.match(r.text, new RegExp('Translated from Japanese[\\s\\S]*Grok: post ' + id + ' in English'), r.text);
+    assert.equal(r.xl, 0, 'X’s own Translate was not pressed');
+    assert.equal(r.onPost, false, 'X’s page did not go to the post');
+    assert.ok(ms < 2500, 'at once: ' + ms + ' ms');
   });
 }, 60000);

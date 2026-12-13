@@ -280,8 +280,11 @@ test('the new X (2026-12): posts in the new shape are read (words, time, counts,
   const ents = json.data.home.home_timeline_urt.instructions[0].entries;
   // (the sample's scrubber turned the cursor types into filler of the same length: 'Top' and 'Bottom')
   for (const e of ents) if (e.content.cursor_type !== undefined) e.content.cursor_type = e.content.cursor_type.length === 3 ? 'Top' : 'Bottom';
+  const noText = P.stats.dropped.noText, stubs = P.stats.stubs;
   const r = P.parseResponse(json, op.url, '');
   assert.equal(r.items.length, 28);
+  assert.equal(P.stats.dropped.noText - noText, 0, 'a quote inside a quote (X sends only its author) is not counted as a post without words');
+  assert.equal(P.stats.stubs - stubs, 1, 'it is counted as what it is');
   assert.ok(r.bottomCursor && r.topCursor, 'both cursors are read');
   assert.ok(r.items.every((t) => t.createdAt > Date.UTC(2026, 0, 1)), 'every post has its time (not 1970)');
   assert.ok(r.items.filter((t) => t.segs.length).length >= 20, 'and most have their words');
@@ -293,4 +296,46 @@ test('the new X (2026-12): posts in the new shape are read (words, time, counts,
   const first = r.items[0];
   assert.deepEqual(first.counts, { reply: 20, repost: 8, quote: 0, like: 632, bookmark: 55, views: 5601 });
   assert.equal(first.author.blue, true);
+});
+
+test('the new X (2026-12-13): a profile in the new shape is read (banner, join date as ms, bio links under profile_bio, counts)', () => {
+  const j = { data: { user_result_by_screen_name: { id: 'x', result: { __typename: 'User', rest_id: '42',
+    core: { name: 'Space Org', screen_name: 'spaceorg', created_at_ms: Date.UTC(2007, 11, 20) },
+    avatar: { image_url: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg' }, banner: { image_url: 'https://pbs.twimg.com/profile_banners/42/1' },
+    location: { location: 'Somewhere' }, privacy: { protected: false },
+    profile_bio: { description: 'Read more https://t.co/abc', entities: { url: { urls: [{ display_url: 'example.org', expanded_url: 'https://example.org/', url: 'https://t.co/zzz' }] }, description: { urls: [{ url: 'https://t.co/abc', expanded_url: 'https://example.org/more', display_url: 'example.org/more' }] } } },
+    relationship_counts: { followers: 92016806, following: 115 }, legacy: { withheld_scope: '' } } } } };
+  const p = P.parseProfile(j);
+  assert.equal(p.handle, 'spaceorg');
+  assert.equal(p.name, 'Space Org');
+  assert.equal(p.banner, 'https://pbs.twimg.com/profile_banners/42/1');
+  assert.equal(new Date(p.joined).getUTCFullYear(), 2007);
+  assert.equal(p.site, 'example.org');
+  assert.match(p.bio, /example\.org\/more/);
+  assert.equal(p.followers, 92016806);
+  assert.equal(p.following, 115);
+  assert.match(p.avatar, /_400x400\./);
+});
+
+test('the new X (2026-12-13): its search is called SearchByRawQuery and is read as a timeline, keyed by its words and its tab', () => {
+  const j = F.homeTimeline();
+  const v = (q, product) => encodeURIComponent(JSON.stringify({ count: 20, cursor: null, product, querySource: 'typed_query', rawQuery: q, withMediaGridTweet: false }));
+  const r = P.parseResponse(j, 'https://api.x.com/graphql/9g/SearchByRawQuery?variables=' + v('from:someone moon', 'Latest'));
+  assert.ok(r && r.items.length > 0, 'read');
+  assert.notEqual(r.feedKey, P.parseResponse(j, 'https://api.x.com/graphql/9g/SearchByRawQuery?variables=' + v('from:someone moon', 'Top')).feedKey, 'Latest and Top are two feeds');
+});
+
+test('the new X (2026-12-13): Grok\u2019s translation sent with a post is kept with it; one that is not available is not', () => {
+  const j = F.homeTimeline();
+  const results = [];
+  const walk = (o) => { if (!o || typeof o !== 'object') return; if (o.legacy && o.rest_id && o.core) results.push(o); for (const k in o) walk(o[k]); };
+  walk(j);
+  const ids = new Set(P.parseResponse(F.homeTimeline(), 'https://api.x.com/graphql/a/HomeTimeline?variables={}').items.map((t) => t.id));
+  results.splice(0, results.length, ...results.filter((o) => ids.has(o.rest_id)));
+  results[0].grok_translated_post_with_availability = { __typename: 'ApiGrokTranslateResponse', is_available: true, data: { entities: {}, source_language: 'pt', translation: 'In English', preview_translation: 'In Eng' } };
+  results[1].grok_translated_post_with_availability = { __typename: 'ApiGrokTranslateResponse', is_available: false };
+  const r = P.parseResponse(j, 'https://api.x.com/graphql/a/HomeTimeline?variables={}');
+  const a = r.items.find((t) => t.id === results[0].rest_id), b = r.items.find((t) => t.id === results[1].rest_id);
+  assert.deepEqual(a.xlate, { text: 'In English', from: 'pt' });
+  assert.equal(b.xlate, null);
 });

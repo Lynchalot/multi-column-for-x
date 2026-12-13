@@ -122,6 +122,7 @@ function makeApi(origin, pages, media, sensEvery) {
   // op = the GraphQL operation name, vars = its variables
   function respond(op, vars) {
     if (op === 'TweetDetail') return detail(vars.focalTweetId, vars.cursor);
+    if (op === 'SidebarNoise') return { data: { sidebar: { items: [] } } }; // (one of the many small things X asks for that are not timelines)
     if (op === 'UserByScreenName') {
       return { data: { user: { result: { rest_id: '5', is_blue_verified: true, core: { name: 'User Five', screen_name: 'user5', created_at: 'Sun Jun 01 00:00:00 +0000 2008' },
         avatar: { image_url: `${imgHost}/img/a5_normal.svg` }, location: { location: 'Valley Forge' },

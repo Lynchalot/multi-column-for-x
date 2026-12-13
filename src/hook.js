@@ -17,7 +17,8 @@
   try {
     if (window.localStorage.getItem('xmcVeil') === window.location.pathname) {
       const st = document.createElement('style');
-      st.textContent = 'html.xmc-veil [data-testid="primaryColumn"], html.xmc-veil [data-testid="sidebarColumn"], html.xmc-veil :is(header[role="banner"], [data-xmc-bar="nav"]) { visibility: hidden !important; }';
+      // (the new X, seen 2026-12-13, has none of those ids until main.js names them: its timeline is <main>, its right panel an <aside>, its menu bar [data-app-frame-nav])
+      st.textContent = 'html.xmc-veil [data-testid="primaryColumn"], html.xmc-veil [data-testid="sidebarColumn"], html.xmc-veil :is(header[role="banner"], [data-xmc-bar="nav"]), html.xmc-veil :is(main, aside, [data-app-frame-nav], nav[aria-label="Primary"]):not(#xmc-root *) { visibility: hidden !important; }';
       document.documentElement.append(st);
       document.documentElement.classList.add('xmc-veil');
       setTimeout(() => document.documentElement.classList.remove('xmc-veil'), 6000);
@@ -42,16 +43,22 @@
 
   // reqBody: the request's own body. X sends some timelines (Home) as POST with the paging cursor in the body,
   // not in the address, so the extension needs it to tell "next page" from "fresh first page".
-  function emit(url, body, reqBody) {
-    const msg = { source: 'xmc', url, body, reqBody: typeof reqBody === 'string' ? reqBody.slice(0, 30000) : '' };
+  // keep: a timeline that came inside the page itself (see readStreamed). It comes first, long before the extension script is running (at "document idle"),
+  // and X makes many other requests in between, so it is kept apart from the last few, where it would be pushed out.
+  const kept = [];
+  let seq = 0;
+  function emit(url, body, reqBody, keep) {
+    const msg = { source: 'xmc', url, body, reqBody: typeof reqBody === 'string' ? reqBody.slice(0, 30000) : '', seq: ++seq };
     recent.push(msg);
     if (recent.length > KEEP) recent.shift();
+    if (keep) { kept.push(msg); if (kept.length > 3) kept.shift(); }
     try { window.postMessage(msg, window.location.origin); } catch { /* structured clone failure: ignore */ }
   }
 
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data && e.data.source === 'xmc-ready') {
-      for (const msg of recent) window.postMessage(msg, window.location.origin);
+      const all = kept.filter((m) => !recent.includes(m)).concat(recent).sort((a, b) => a.seq - b.seq); // (in the order they came)
+      for (const msg of all) window.postMessage(msg, window.location.origin);
     }
   });
 
@@ -146,6 +153,85 @@
     } catch { /* ignore */ }
   }
 
+  // The new X (seen 2026-12-13) sends the first page of a profile (and of other pages loaded from the address bar) inside the page itself, not by a request:
+  // X's server runs the query and streams its answer in a script that removes itself once run,
+  //   ($R=>$R[36].next($R[37]={kind:1,requestId:4,key:"<query id>{<variables>}",result:$R[38]={kind:0,value:"<the response, as JSON text>"}}))($R["tsr"])
+  // The script's text is read as it is added (nothing is changed) and handed on like a response. Its name is not in it: it is remembered from X's own
+  // requests (query id -> name, kept in localStorage 'xmcOps'), else guessed from the page for the two seen on real X (Posts, Replies) and the usual others.
+  const OPS_KEY = 'xmcOps';
+  let opNames = {};
+  try { opNames = JSON.parse(window.localStorage.getItem(OPS_KEY) || '{}') || {}; } catch { opNames = {}; }
+  function learnOp(url) {
+    const m = /\/graphql\/([^/?]+)\/([A-Za-z0-9_]+)/.exec(url);
+    if (!m || opNames[m[1]] === m[2]) return;
+    opNames[m[1]] = m[2];
+    const keys = Object.keys(opNames);
+    if (keys.length > 120) delete opNames[keys[0]];
+    try { window.localStorage.setItem(OPS_KEY, JSON.stringify(opNames)); } catch { /* storage full or blocked */ }
+  }
+  function guessOp(vars) {
+    const seg = window.location.pathname.split('/').filter(Boolean);
+    if (vars.rawQuery !== undefined) return 'SearchByRawQuery'; // (the new X's name for it, seen 2026-12-13)
+    if (vars.listId !== undefined) return 'ListLatestTimeline';
+    if (vars.screenName !== undefined || vars.userId !== undefined) return ({ '': 'UserOriginalsTimeline', with_replies: 'UserRepliesTimeline', media: 'UserMedia', likes: 'Likes' })[seg[1] || ''] || null;
+    if (seg[0] === 'explore') return 'ExplorePage';
+    return null; // (a post's own page streams its conversation too: left alone, the columns are not on there)
+  }
+  function stringAt(src, i) { // the JS string literal that starts at src[i] ('"'): [its text, the index after it]
+    let j = i + 1;
+    while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
+    if (j >= src.length) return null;
+    try { return [JSON.parse(src.slice(i, j + 1)), j + 1]; } catch { return null; }
+  }
+  function readStreamed(text) { // -> how many answers were handed on
+    let n = 0;
+    if (text.length < 200 || text.indexOf('$R') < 0 || (text.indexOf('instructions') < 0 && text.indexOf('user_result_by_screen_name') < 0)) return n; // (a timeline's answer has instructions; a profile's is the other)
+    let at = 0;
+    for (;;) {
+      const k = text.indexOf('key:"', at);
+      if (k < 0) return n;
+      const key = stringAt(text, k + 4);
+      if (!key) return n;
+      at = key[1];
+      const v = text.indexOf('value:"', at), next = text.indexOf('key:"', at);
+      if (v < 0) return n;
+      if (next >= 0 && next < v) continue; // (a key with no answer: the request's start)
+      const val = stringAt(text, v + 6);
+      if (!val) return n; // (not all of it has come yet)
+      at = val[1];
+      const b = key[0].indexOf('{');
+      const profile = val[0].indexOf('instructions') < 0; // (a profile's details: only the whole one, with its counts; X also streams a short one)
+      if (b <= 0 || (profile && (val[0].indexOf('user_result_by_screen_name') < 0 || val[0].indexOf('relationship_counts') < 0))) continue;
+      let vars, body;
+      try { vars = JSON.parse(key[0].slice(b)) || {}; body = JSON.parse(val[0]); } catch { continue; }
+      const qid = key[0].slice(0, b), op = profile ? 'UserByScreenName' : opNames[qid] || guessOp(vars);
+      if (!op || !body || !body.data) continue;
+      emit('/graphql/' + qid + '/' + op + '?variables=' + encodeURIComponent(JSON.stringify(vars)), body, '', true);
+      n++;
+    }
+  }
+  // A big script comes over the network in pieces: when it is added only part of its text may be there (seen on real X, where the answer is ~120 kB;
+  // the stand-in's came whole). It is read again as more text arrives, and when it removes itself once run (complete by then), until it has given something.
+  const streamedDone = new WeakSet();
+  function tryScript(n) {
+    if (!n || n.nodeName !== 'SCRIPT' || n.src || streamedDone.has(n)) return;
+    try { if (readStreamed(n.textContent || '') > 0) streamedDone.add(n); } catch { /* not one of those */ }
+  }
+  try {
+    const onRecords = (records) => {
+      for (const r of records) {
+        const t = r.target && (r.target.nodeType === 3 ? r.target.parentNode : r.target);
+        if (t && t.nodeName === 'SCRIPT') tryScript(t); // (more of its text)
+        for (const n of r.addedNodes) tryScript(n);
+        for (const n of r.removedNodes) tryScript(n);
+      }
+    };
+    const streamWatch = new MutationObserver(onRecords);
+    streamWatch.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    // only the page as it loads is streamed (moving about inside X asks by request): let go a few seconds after it has loaded, so X's own redrawing costs nothing
+    window.addEventListener('load', () => setTimeout(() => { onRecords(streamWatch.takeRecords()); streamWatch.disconnect(); }, 5000), { once: true });
+  } catch { /* never interfere with the page */ }
+
   const origFetch = window.fetch;
   window.fetch = function (...args) {
     let bodyText = Promise.resolve('');
@@ -159,6 +245,7 @@
       const req = args[0];
       const url = typeof req === 'string' ? req : (req && req.url) || String(req);
       if (GRAPHQL.test(url)) {
+        learnOp(url);
         p.then((res) => {
           if (!res) return;
           if (res.ok) Promise.all([res.clone().json(), bodyText]).then(([j, b]) => emit(url, j, b)).catch(() => {});
@@ -179,6 +266,7 @@
     try {
       const u = String(url);
       if (GRAPHQL.test(u)) {
+        learnOp(u);
         this.addEventListener('load', () => {
           try {
             if (this.status === 200 && (this.responseType === '' || this.responseType === 'text')) emit(u, JSON.parse(this.responseText), this.__xmcBody);

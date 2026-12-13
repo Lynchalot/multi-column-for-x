@@ -258,7 +258,7 @@ var XMCSite = (function () {
   // behind it, and the element is left out). Written because the theme was once seen from outside to leave names and bios the colour of the page, and nobody working here
   // can see real X: if a fifth of the sample cannot be read (a ratio under 1.6, and at least six of it) the theme goes off on this page and says so (`tripped` in the diagnostics, a toast).
   function legibility(deep) {
-    const root = document.getElementById('react-root');
+    const root = document.querySelector('#react-root, [data-xmc-bar="nav"], main'); // (the new X has no #react-root: its menu bar or main column says X's page is there)
     if (!root || !document.body) return null;
     const P = XMCLogic.xTheme, pageBg = P.parseColour(getComputedStyle(document.body).backgroundColor) || { r: 0, g: 0, b: 0, a: 1 };
     const els = [], seen = new Set();

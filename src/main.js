@@ -142,16 +142,49 @@
     const aside = document.querySelector('aside');
     if (aside && !document.querySelector('[data-testid="sidebarColumn"]') && !(main && main.contains(aside))) name(column(aside), 'data-testid', 'sidebarColumn');
   }
+  // A post on the new X (read on real X, 2026-12-13): a timeline post is div[role=article][data-href="/user/status/ID"] > article[role=none]; the post
+  // on its own page is a plain <article> in div[tabindex=-1]; a quoted post is an <article> inside another, without an action row. The parts have
+  // ids ending -author, -time (the date link, with no <time> in it), -text and -counts (the row, role=group). Each post with a row of its own is given
+  // the old names: data-testid tweet, tweetText, User-Name, and its buttons' (XMCLogic.rowNames), plus data-xmc-time on its date link. Named again
+  // every time posts are looked for, so a button's name follows aria-pressed after X redraws it. Posts that already have test ids are left alone.
+  function namePosts(scope) {
+    if (!scope || document.querySelector('header[role="banner"]')) return; // the old X
+    const own = (art, sel) => [...art.querySelectorAll(sel)].filter((e) => e.closest('article') === art);
+    const name = (el, attr, v) => { if (el && el.getAttribute(attr) !== v) el.setAttribute(attr, v); };
+    for (const art of scope.querySelectorAll('article')) {
+      if (art.hasAttribute('data-testid') && !art.hasAttribute('data-xmc-post')) continue; // (old markup)
+      const groups = own(art, '[role="group"]'); // (a video's player is a group of its own, ahead of the row: "Video", with View media and Play)
+      const row = groups.find((g) => /-counts$/.test(g.id)) || groups.find((g) => g.querySelector('button[aria-pressed]')) || null;
+      if (!row) continue;
+      if (!art.hasAttribute('data-xmc-post')) { art.setAttribute('data-xmc-post', ''); name(art, 'data-testid', 'tweet'); }
+      const btns = [...row.querySelectorAll('button')].filter((b) => b.closest('article') === art);
+      const names = XMCLogic.rowNames(btns.map((b) => ({ label: b.getAttribute('aria-label') || '', pressed: b.getAttribute('aria-pressed'), popup: b.hasAttribute('aria-haspopup'), share: b.hasAttribute('data-engagement-action') })));
+      btns.forEach((b, i) => { if (names[i]) name(b, 'data-testid', names[i]); else if (b.hasAttribute('data-testid') && /^(un)?(like|retweet|reply|bookmark)$|^removeBookmark$/.test(b.getAttribute('data-testid'))) b.removeAttribute('data-testid'); });
+      if (!art.querySelector('[data-testid="tweetText"]')) { // (translated words have no lang: the last dir=auto box that is not the name, which X truncates)
+        const words = own(art, '[id$="-text"]')[0] || own(art, '[lang]')[0] || own(art, 'div[dir="auto"]').filter((d) => !d.closest('a, [role="group"]') && !/\btruncate\b/.test(d.className)).pop();
+        name(words, 'data-testid', 'tweetText');
+      }
+      if (!art.querySelector('[data-testid="User-Name"]')) name(own(art, '[id$="-author"]')[0], 'data-testid', 'User-Name');
+      if (!art.querySelector('[data-xmc-time]')) {
+        const outer = art.parentElement && art.parentElement.closest('[role="article"][data-href]');
+        const id = outer ? (/\/status\/(\d+)/.exec(outer.getAttribute('data-href')) || [])[1] : null;
+        const link = own(art, 'a[id$="-time"][href]')[0] || own(art, 'a[href]').find((a) => { const m = /^\/[^/]+\/status\/(\d+)\/?$/.exec(a.getAttribute('href')); return m && (!id || m[1] === id); });
+        if (link) link.setAttribute('data-xmc-time', '');
+      }
+    }
+  }
 
   // ---------- routes ----------
   // Explore (and its Trending, News, Sports, Entertainment tabs) is mostly Today's News, trends and "Who to follow", with
   // posts only at the bottom: columns of posts would hide most of what's there. X's page is left alone, with a pill to
   // try columns anyway.
   const isExploreSub = (p) => p === '/explore' || p.startsWith('/explore/') || XMCLogic.isStoryPage(p);
-  const canTry = () => isExploreSub(location.pathname.replace(/\/+$/, '') || '/');
+  // Search is X's own page with the Columns pill to try it (the owner's call, 2026-12-13: on the new X its columns stalled), as Explore is
+  const canTry = () => { const p = location.pathname.replace(/\/+$/, '') || '/'; return isExploreSub(p) || p === '/search'; };
   function eligible() {
     const p = location.pathname.replace(/\/+$/, '') || '/';
-    if (p === '/home' || p === '/search' || p === '/i/bookmarks' || XMCLogic.isListPage(p) || XMCLogic.isPeoplePage(p)) return true; // (a List's posts or its people; not /i/lists/suggested, which is cards of lists)
+    if (p === '/search') return state.trial === routeKey();
+    if (p === '/home' || p === '/i/bookmarks' || XMCLogic.isListPage(p) || XMCLogic.isPeoplePage(p)) return true; // (a List's posts or its people; not /i/lists/suggested, which is cards of lists)
     if (isExploreSub(p)) return state.trial === routeKey(); // Explore: X's own page unless you press the Columns pill
     const seg = p.split('/').filter(Boolean);
     if (seg.length === 1) return !RESERVED.has(seg[0].toLowerCase());
@@ -2471,8 +2504,8 @@
     return !!col && [...col.querySelectorAll('[role="tablist"] a[href]')].some((a) => (a.getAttribute('href') || '').split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase() === want);
   }
   const idOfHref = (href) => { const m = /\/status\/(\d+)/.exec(href || ''); return m ? m[1] : null; };
-  const articles = () => [...(mainCol() || document).querySelectorAll('article[data-testid="tweet"]')];
-  const articleId = (a) => { const t = a.querySelector('a[href*="/status/"] time'); return t ? idOfHref(t.closest('a').getAttribute('href')) : null; };
+  const articles = () => { const scope = mainCol() || document; namePosts(scope); return [...scope.querySelectorAll('article[data-testid="tweet"]')]; };
+  const articleId = (a) => { const t = a.querySelector('a[href*="/status/"] time, a[data-xmc-time][href*="/status/"]'); return t ? idOfHref(t.closest('a').getAttribute('href')) : null; }; // (the new X's date link has no <time>: data-xmc-time, from namePosts)
   const findArticle = (id) => { const all = articles().filter((a) => articleId(a) === id); return all.find((a) => a.getClientRects().length) || all[0] || null; }; // (one that is on show, if X still has a stale copy)
 
   function fire(node) {
@@ -2533,7 +2566,7 @@
   }
   const normHref = (s) => String(s || '').split('?')[0].toLowerCase();
   // the link on a post's time stamp, found by the post's number (exact), not by how X spells the handle
-  const timeLinkOf = (art, id) => [...art.querySelectorAll('a[href]')].find((a) => idOfHref(a.getAttribute('href')) === id && a.querySelector('time'));
+  const timeLinkOf = (art, id) => [...art.querySelectorAll('a[href]')].find((a) => idOfHref(a.getAttribute('href')) === id && (a.querySelector('time') || a.hasAttribute('data-xmc-time')));
   // a link to a post we already have opens in the panel; anything else (a profile, a post we haven't seen) in a new tab
   const quoteById = new Map(); // posts seen only as a quote inside another post: they open in the panel too
   const noteQuote = (q) => { if (q && q.id && q.author) { quoteById.delete(q.id); quoteById.set(q.id, q); while (quoteById.size > 400) quoteById.delete(quoteById.keys().next().value); } };
@@ -2585,17 +2618,21 @@
     const doc = document.documentElement;
     if (!quote) doc.classList.add('xmc-acting'); // X's little repost menu is clicked for us; keep it from flashing
     try {
-      let missing = '';
+      let missing = '', barred = false;
       const ok = await withReal(t, async (art) => {
         const b = art.querySelector(XMCLogic.controlSel('repost'));
         if (!b) { missing = 'not found on X\u2019s post: ' + XMCLogic.controlSel('repost'); return false; }
+        if (b.disabled || b.getAttribute('aria-disabled') === 'true') { barred = true; return false; } // (a protected account: X has no repost for it)
         fire(b);
+        // X's little menu: in #layers on the old X; on the new X wherever it puts a [role=menu] (not seen: pressing Repost was not tried on real X,
+        // so its items are taken by their words, else by place: Repost / Undo repost first, Quote second)
+        const items = () => [...document.querySelectorAll('#layers [role="menuitem"], [role="menu"] [role="menuitem"]')].filter((m) => !m.closest('#xmc-root'));
         if (quote) {
-          const item = await waitFor(() => [...document.querySelectorAll('#layers [role="menuitem"]')]
-            .find((m) => /quote/i.test(m.textContent)) || document.querySelectorAll('#layers [role="menuitem"]')[1], 1500);
+          const item = await waitFor(() => items().find((m) => /quote/i.test(m.textContent)) || items()[1], 1500);
           if (item) fire(item); else { missing = 'X\u2019s repost menu did not offer Quote'; return false; }
         } else {
-          const confirm = await waitFor(() => document.querySelector(XMCLogic.controlSel('repostConfirm')), 1500);
+          const confirm = await waitFor(() => document.querySelector(XMCLogic.controlSel('repostConfirm'))
+            || (!document.querySelector('header[role="banner"]') && (items().find((m) => /^\s*(undo )?repost\s*$/i.test(m.textContent)) || items().find((m) => !/quote/i.test(m.textContent)))), 1500);
           if (!confirm) { missing = 'X\u2019s repost menu did not offer Repost: ' + XMCLogic.controlSel('repostConfirm'); return false; }
           if (confirm) {
             fire(confirm);
@@ -2607,6 +2644,7 @@
         }
       });
       if (ok) featOk('repost'); else if (missing) featFail('repost', missing);
+      if (!ok && barred) { toast('X doesn\u2019t allow reposting this post.'); return; }
       if (!ok) { state.actionFails.push(Date.now()); toast(missing ? 'Couldn\u2019t find X\u2019s Repost button or menu on that post.' : 'Couldn’t reach that post just now — try again in a moment'); }
     } finally { setTimeout(() => doc.classList.remove('xmc-acting'), 500); }
   }
@@ -3256,8 +3294,36 @@
   }
   const plural = (n, one) => fmt(n) + ' ' + one;
   // X's own header block: the smallest element that holds the banner, the picture and the name, and stops short of the tab bar
+  // The new X (seen 2026-12-13) has no box round its header and no test ids: the banner link, a box with the picture, More, the name, bio, items and
+  // counts, and a box with Message and Follow are siblings of the tab bar's box. They are taken as one group that answers what the copy asks of a box.
+  function headerGroup(parts) {
+    const all = (sel) => parts.flatMap((p) => (p.matches(sel) ? [p] : []).concat([...p.querySelectorAll(sel)]));
+    return {
+      group: true, parts, tagName: 'DIV', getAttribute: () => null, matches: () => false,
+      get innerHTML() { return parts.map((p) => p.outerHTML).join(''); },
+      querySelectorAll: all,
+      querySelector: (sel) => all(sel)[0] || null,
+      contains: (n) => parts.some((p) => p.contains(n)),
+      cloneNode: () => { const d = document.createElement('div'); d.className = 'xmc-hgroup'; d.append(...parts.map((p) => p.cloneNode(true))); return d; },
+    };
+  }
+  function newHeader(handle, col) {
+    const h = handle.toLowerCase(), pic = [...col.querySelectorAll('a[href$="/photo"]')].find((a) => a.getAttribute('href').toLowerCase() === '/' + h + '/photo');
+    const banner = [...col.querySelectorAll('a[href$="/header_photo"]')].find((a) => a.getAttribute('href').toLowerCase() === '/' + h + '/header_photo');
+    const first = banner || pic;
+    if (!first || !pic) return null;
+    let top = first; // (the banner, or the picture's box: whichever is the child of the parent that also holds the tab bar's box)
+    while (top.parentElement && top.parentElement !== col && !top.parentElement.querySelector('[role="tablist"]')) top = top.parentElement;
+    const parent = top.parentElement;
+    if (!parent || !parent.querySelector('[role="tablist"]')) return null;
+    const parts = [];
+    for (let n = top; n; n = n.nextElementSibling) { if (n.matches('[role="tablist"]') || n.querySelector('[role="tablist"], [role="article"], article')) break; parts.push(n); }
+    if (!parts.some((p) => p.contains(pic)) || !parts.some((p) => (p.textContent || '').toLowerCase().includes('@' + h))) return null;
+    return headerGroup(parts);
+  }
   function nativeHeader(handle) {
     const col = mainCol(), nameEl = col && col.querySelector('[data-testid="UserName"]');
+    if (col && !nameEl && !document.querySelector('header[role="banner"]')) return newHeader(handle, col);
     if (!nameEl || !(nameEl.textContent || '').toLowerCase().includes('@' + handle.toLowerCase())) return null;
     const need = [col.querySelector('a[href$="/header_photo"]'), col.querySelector('[data-testid^="UserAvatar-Container-"]')].filter(Boolean);
     let box = nameEl;
@@ -3296,7 +3362,7 @@
   // its hidden header. The layer is real and works as it does on X (a press outside closes it), so it is kept, and its box is moved to sit
   // under the button that was pressed here.
   async function adoptPopup(layers, before, anchor) {
-    const layer = await waitFor(() => [...layers.children].find((c) => !before.has(c) && ((c.innerText || '').trim().length > 8) && !c.querySelector('[aria-modal="true"]')), 2500); // (a modal dialog is left where X centres it)
+    const layer = await waitFor(() => [...layers.children].find((c) => !before.has(c) && !/^xmc/.test(c.id || '') && !(c.className && String(c.className).includes('xmc')) && ((c.innerText || '').trim().length > 8) && !c.querySelector('[aria-modal="true"]')), 2500); // (a modal dialog is left where X centres it)
     state.popProbe = { found: !!layer, tag: layer ? layer.tagName : '', text: layer ? (layer.innerText || '').trim().slice(0, 50) : '' };
     if (!layer) return;
     const box = [layer, ...layer.querySelectorAll('*')].find((n) => /(^|;)\s*(top|left)\s*:/.test(n.getAttribute('style') || '') && ((n.innerText || '').trim().length > 8));
@@ -3366,8 +3432,10 @@
   const layersSeen = (layers) => (layers ? [...layers.children].slice(0, 3).map((c) => ((c.innerText || '').trim().slice(0, 24) || '-') + '|' + [...c.querySelectorAll('[data-testid]')].slice(0, 3).map((n) => n.getAttribute('data-testid')).join(',')).join(' ; ') : '');
   // Unfollow: X's Following button asks "Unfollow @name?" in a layer of its own. The question is put on the card (a toast with the button), and on yes X's own button
   // and its question are pressed for it, out of sight, as a like is; if X does not ask, or does not say it is done, X's layer is brought up over the columns to be answered there.
+  // Where X puts its menus and questions: #layers, or on the new X (no #layers) the end of <body>
+  const popupRoot = () => (document.querySelector('header[role="banner"]') && document.getElementById('layers')) || document.body;
   async function unfollowViaX(handle, position, anchor) {
-    const doc = document.documentElement, layers = document.getElementById('layers');
+    const doc = document.documentElement, layers = popupRoot(), oldX = layers.id === 'layers';
     state.proxyUntil = Date.now() + 15000;
     doc.classList.add('xmc-acting'); state.actingSince = Date.now();
     let done = false, why = '';
@@ -3378,8 +3446,8 @@
       if (!btn) why = 'X’s Following button is not there';
       else {
         const before = buttonsSig(orig);
-        const sheet = () => layers && layers.querySelector('[data-testid="confirmationSheetConfirm"]');
-        const menu = () => layers && [...layers.querySelectorAll('[role="menuitem"]')].find((n) => /^Unfollow\b/i.test((n.textContent || '').trim())); // (a menu with Unfollow in it, if X has one there)
+        const sheet = () => layers.querySelector('[data-testid="confirmationSheetConfirm"]') || [...layers.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button, [aria-modal="true"] button')].find((n) => !n.closest('#xmc-root') && /^Unfollow$/i.test((n.textContent || '').trim())); // (the new X's question: by its words)
+        const menu = () => [...layers.querySelectorAll('[role="menuitem"]')].find((n) => /^Unfollow\b/i.test((n.textContent || '').trim())); // (a menu with Unfollow in it, if X has one there)
         // (the header has changed and has no Following button now: X has unfollowed)
         const changed = () => { const o = nativeHeader(handle); return !!o && buttonsSig(o) !== before && !unfollowBtn(o); };
         const next = () => (changed() ? 'changed' : sheet() ? 'sheet' : menu() ? 'menu' : '');
@@ -3400,26 +3468,29 @@
     } finally { setTimeout(() => doc.classList.remove('xmc-acting'), 600); settleProxy(); }
     trace('unfollow', done ? 'done' : why);
     if (done) toast('Unfollowed @' + handle, null, null, 2500);
-    else { toast('Couldn’t unfollow just now (' + why + '). Answer X’s question if it is up, or try again.', null, null, 5000); if (layers) layerWatch(layers); }
+    else { toast('Couldn’t unfollow just now (' + why + '). Answer X’s question if it is up, or try again.', null, null, 5000); if (oldX) layerWatch(layers); }
   }
   async function pressHeaderButton(position, anchor) {
     toastEl.hidden = true; // (an Unfollow question from an earlier press, still up, is not the answer to this one)
     state.proxyUntil = Date.now() + 8000;
-    const layers = document.getElementById('layers'), before = new Set(layers ? [...layers.children] : []);
+    const layers = popupRoot(), oldX = layers.id === 'layers', before = new Set([...layers.children]);
     try {
       const { orig, target, how } = await headerTarget(position, anchor);
       trace('header-anchor', describeEl(anchor));
       if (!orig) { trace('header-press', 'no header'); toast('Couldn’t reach that button just now. Try again in a moment.'); return; }
       trace('header-press', how + ' ' + position + ' ' + describeEl(target));
       if (!target) { toast('Couldn’t reach that button just now. Try again in a moment.'); return; }
-      if (isUnfollow(target)) { toast('Unfollow @' + headerCopy.handle + '?', () => unfollowViaX(headerCopy.handle, position, anchor), 'Unfollow', 9000); return; } // (X asks it in its own layer, which has to be seen and pressed: here it is asked on the card)
+      // The new X's Following button (seen 2026-12-13: "Unfollow @name" with the word Following, or "Following @name" with only an icon next to the bell) is
+      // marked aria-haspopup="dialog": it asks first, in a dialog of its own in front of everything. That question is X's own and is left to be answered
+      // there, in plain sight (pressing it out of sight for the person did not work on real X). The old X's is asked on the card and pressed for them.
+      if (isUnfollow(target) && target.getAttribute('aria-haspopup') !== 'dialog') { toast('Unfollow @' + headerCopy.handle + '?', () => unfollowViaX(headerCopy.handle, position, anchor), 'Unfollow', 9000); return; } // (X asks it in its own layer, which has to be seen and pressed: here it is asked on the card)
+      if (isUnfollow(target)) trace('unfollow', 'X asks');
       fire(target);
-      if (layers) setTimeout(() => { trace('header-saw', layersSeen(layers) || 'nothing'); if (!layers.querySelector(LAYER_UI) && /^userActions$/.test(target.getAttribute('data-testid') || '')) toast('X did not open its menu just now. Try again.', null, null, 2500); }, 1500);
-      if (layers) {
-        layerWatch(layers);
-        // the Joined / location line and the ... menu are moved to sit under the button pressed here; Unfollow's question is X's own, centred as X has it
-        if (anchor && anchor.closest('[data-testid="UserProfileHeader_Items"], [data-testid="UserJoinDate"], [data-testid="userActions"]')) adoptPopup(layers, before, anchor);
-      }
+      if (oldX) setTimeout(() => { trace('header-saw', layersSeen(layers) || 'nothing'); if (!layers.querySelector(LAYER_UI) && /^userActions$/.test(target.getAttribute('data-testid') || '')) toast('X did not open its menu just now. Try again.', null, null, 2500); }, 1500);
+      if (oldX) layerWatch(layers);
+      // the Joined / location line and the ... menu are moved to sit under the button pressed here; Unfollow's question is X's own, centred as X has it
+      // (the new X's More is a Base UI menu trigger; its menu is added to the end of <body>, placed by the hidden button)
+      if (anchor && anchor.closest('[data-testid="UserProfileHeader_Items"], [data-testid="UserJoinDate"], [data-testid="userActions"], [aria-haspopup="menu"]')) adoptPopup(layers, before, anchor);
     } finally { settleProxy(); }
   }
   profileEl.addEventListener('click', (e) => {
@@ -4385,7 +4456,7 @@
   // What is done on X's page once it is on the post: find X's Translate control (it is drawn a moment after the page opens, once X has
   // judged the language), press it, and read what X's page then shows. lap is filled with where the time went (milliseconds from T0).
   async function translateHere(t, art, root, lap, T0) {
-    const words = () => art.querySelector('[data-testid="tweetText"]');
+    const words = () => { namePosts(art.parentElement || document); return art.querySelector('[data-testid="tweetText"]'); }; // (named again: the new X may draw the translated words as a new box)
     const shownText = () => ((words() && words().innerText) || '').trim();
     const before = shownText();
     // translated = X's words changed after we pressed its control (works in any interface language), or X says so in English
@@ -4425,11 +4496,17 @@
   // page that is already open, instead of a second visit afterwards. A post asked about while its comments are on their way is
   // served by that same visit (fetchReplies looks in xlateWaiting once the comments are handed over).
   const translations = new Map(); // post id -> { text, from } once translated
+  // A translation X sent with the post (the new X's Grok translation, `t.xlate`) is taken at once: no visit to X's page, no wait
+  const langName = (code) => { try { return code ? new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code) || code : ''; } catch { return code || ''; } };
+  function xlateOf(t) {
+    if (!translations.has(t.id) && t.xlate && t.xlate.text) translations.set(t.id, { text: t.xlate.text, from: langName(t.xlate.from) });
+    return translations.get(t.id);
+  }
   const xlateRuns = new Map(); // post id -> the translation being fetched (asked for by a press, or begun when the button was pointed at)
   const xlateWaiting = new Map(); // post id -> { resolve, lap }: asked for while its comments are on their way
   function settleXlate(id, res) { const w = xlateWaiting.get(id); if (w) { xlateWaiting.delete(id); w.resolve(res); } }
   function translateOnX(t, root, opts) {
-    if (translations.has(t.id)) return Promise.resolve({ ok: true, ...translations.get(t.id) });
+    if (xlateOf(t)) return Promise.resolve({ ok: true, ...translations.get(t.id) });
     if (xlateRuns.has(t.id)) return xlateRuns.get(t.id); // already on its way (you pointed at the button, or pressed it twice)
     const T0 = Date.now(), lap = {}; // where the time goes: the queue and opening the post, finding it, X's Translate control, X's answer
     const run = (async () => {
@@ -4457,7 +4534,7 @@
   // comments; if you do not press, nothing is shown and nothing is kept but the translation. It shares the small budget of lookups that
   // are done only in case you want them.
   function warmTranslate(t, root) {
-    if (!t || !needsTranslation(t) || translations.has(t.id) || xlateRuns.has(t.id) || xlateWarmed.has(t.id) || !bgAllowed()) return;
+    if (!t || !needsTranslation(t) || xlateOf(t) || xlateRuns.has(t.id) || xlateWarmed.has(t.id) || !bgAllowed()) return;
     xlateWarmed.add(t.id); bgUsed();
     translateOnX(t, root || null, { warm: true }).catch(() => {});
   }
@@ -4471,7 +4548,7 @@
       shown.replaceChildren(h('div', { className: 'xmc-dim xmc-xlfrom', textContent: 'Translated' + (tr.from ? ' from ' + tr.from : '') }), document.createTextNode(tr.text));
       paint(true);
     };
-    if (settings.autoTranslate && translations.has(t.id)) show(translations.get(t.id)); // X has already translated it: shown as X shows it, with "Show original"
+    if (settings.autoTranslate && xlateOf(t)) show(translations.get(t.id)); // X has already translated it: shown as X shows it, with "Show original"
     let pointed = 0;
     button.addEventListener('pointerenter', () => { // pointing at it for a moment starts the translation (see warmTranslate)
       clearTimeout(pointed);
@@ -4483,7 +4560,7 @@
       if (failed) { openOnX(t); return; }
       if (button.disabled) return;
       if (shown) { paint(shown.hidden); return; } // back and forth between the two, without asking X again
-      if (translations.has(t.id)) { show(translations.get(t.id)); return; }
+      if (xlateOf(t)) { show(translations.get(t.id)); return; }
       button.disabled = true; button.textContent = 'Translating\u2026';
       let res = await translateOnX(t, root);
       if (!res.ok && res.warm) res = await translateOnX(t, root); // (a try begun by pointing at the button failed quietly: this one is the press's own)
@@ -4546,6 +4623,7 @@
     if (!settings.nativeTools) return;
     const col = mainCol();
     const layers = document.getElementById('layers');
+    namePosts(col); namePosts(layers);
     const arts = [...(col ? col.querySelectorAll('article[data-testid="tweet"]') : []), ...(layers ? layers.querySelectorAll('article[data-testid="tweet"]') : [])]; // (the viewer's own side panel has the post too)
     for (const art of arts) {
       const id = articleId(art);
@@ -5025,7 +5103,7 @@
   function probeOk(b, container) {
     if (!b || !b.width || b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth) return true;
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    return !hit || container.contains(hit) || !!hit.closest('#layers, #xmc-root, #xmc-toast, #xmc-lightbox, .xmc-swrap, #xmc-navfreeze, #xmc-sidefreeze'); // our own panel, settings, toast and still copies may cover them: that is not a broken pin
+    return !hit || container.contains(hit) || !!hit.closest('#layers, [data-base-ui-portal], [data-slot="xds-dock"], #xmc-root, #xmc-toast, #xmc-lightbox, .xmc-swrap, #xmc-navfreeze, #xmc-sidefreeze'); // (the new X's menus and questions are Base UI portals in <body>, its Grok and Chat a dock) // our own panel, settings, toast and still copies may cover them: that is not a broken pin
   }
   function positionNav() {
     const p = pin.nav, nav = p.el();
@@ -5209,7 +5287,7 @@
     if (b.right <= 0 || b.left >= innerWidth) return { why: 'the first icon is off the screen sideways', at };
     if (b.bottom <= 0 || b.top >= innerHeight) return null; // (a short window: nothing to judge by)
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    if (!hit || hdr.contains(hit) || hit.closest('#layers, #xmc-toast, #xmc-lightbox, .xmc-swrap, #xmc-navfreeze, #xmc-pill') || (postView && hit.closest('#xmc-root'))) return null;
+    if (!hit || hdr.contains(hit) || hit.closest('#layers, [data-base-ui-portal], [data-slot="xds-dock"], #xmc-toast, #xmc-lightbox, .xmc-swrap, #xmc-navfreeze, #xmc-pill') || (postView && hit.closest('#xmc-root'))) return null;
     const cs = getComputedStyle(hdr);
     return { why: 'something else is on top of the first icon: ' + (hit.id ? '#' + hit.id : hit.tagName.toLowerCase() + (typeof hit.className === 'string' && hit.className ? '.' + hit.className.trim().split(/\s+/)[0] : '')), at, clip: cs.clipPath, box: [hdr.getBoundingClientRect().left, hdr.getBoundingClientRect().width].map(Math.round).join(',') };
   }
@@ -5256,7 +5334,8 @@
   // The logo (the bird, or the X) at the top of X's menu folds and unfolds it: Home already goes home, so the logo is free for this, and
   // there is no extra button taking a row of the menu. Only while the columns are up and there are names to fold (X's narrow layout is
   // icons already); X's own attributes are put back when it stops.
-  const logoLink = () => { const hdr = pin.nav.el(); return hdr && (hdr.querySelector('h1 a[href="/home"]') || hdr.querySelector('h1 a[href]')); };
+  // (the new X, seen 2026-12-13: no h1; the logo is a[aria-label="X"][href="/home"] in a plain box above the menu, outside its nav)
+  const logoLink = () => { const hdr = pin.nav.el(); return hdr && (hdr.querySelector('h1 a[href="/home"]') || hdr.querySelector('h1 a[href]') || [...hdr.querySelectorAll('a[href="/home"]')].find((a) => !a.closest('nav'))); };
   function syncLogoToggle() {
     const a = logoLink();
     if (!a) return;
@@ -5470,6 +5549,13 @@
     const main = mainCol();
     const nav = pin.nav.el();
     const side = pin.side.el();
+    // The new X (seen 2026-12-13): Grok and Chat are each a [data-slot="xds-dock-window"] (the button, and its panel when open) inside one fixed
+    // [data-slot="xds-dock"] the size of the window, straight in <body>: no #react-root and no #layers to look in
+    for (const w of document.querySelectorAll('[data-slot="xds-dock-window"]')) {
+      const g = w.querySelector(GROK_SEL), m = !g && w.querySelector(DM_SEL);
+      if (g) w.dataset.xmcGrok = '1'; else if (m) w.dataset.xmcDm = '1'; else continue;
+      if (!(g ? settings.hideGrokDrawer : settings.hideDmDrawer)) floatEls.add(w);
+    }
     if (!rr) return;
     // X mounts some floating things (the chat drawer, popups) under #layers, outside the page's own root
     const layers = document.getElementById('layers');
@@ -5647,7 +5733,7 @@
   const buttonRect = (el) => { const b = el.querySelector('button, [role="button"], a'); const r = b && b.getBoundingClientRect(); return r && r.width ? r : el.getBoundingClientRect(); };
   function dockGrok() {
     const chat = document.querySelector('[data-xmc-dm]'), grok = document.querySelector('[data-xmc-grok]');
-    if (!grok) return;
+    if (!grok || grok.matches('[data-slot="xds-dock-window"]')) return; // (the new X's dock already has them side by side)
     if (settings.hideGrokDrawer || settings.hideDmDrawer || settings.hideSidebar || rightAway() || !chat || chat === grok || chat.contains(grok) || grok.contains(chat)) { undockGrok(grok); return; }
     const c = chat.getBoundingClientRect();
     if (!c.width || !c.height) return;
@@ -5684,7 +5770,7 @@
     const has = (kind) => !!(art && art.querySelector(XMCLogic.controlSel(kind)));
     state.probe = {
       at: Date.now(), lang: document.documentElement.lang || '', xPosts: articles().length, homeLink: !!(nav && nav.querySelector('a[href="/home"]')), tabs: realTabs().length,
-      timeLink: !!(art && art.querySelector('a[href*="/status/"] time')), like: has('like'), repost: has('repost'), bookmark: has('bookmark'), reply: has('reply'), text: has('tweetText'),
+      timeLink: !!(art && art.querySelector('a[href*="/status/"] time, a[data-xmc-time]')), like: has('like'), repost: has('repost'), bookmark: has('bookmark'), reply: has('reply'), text: has('tweetText'),
     };
   }
   // what the settings page shows: counted features, the things placed by measurement, the last probe and the parser's numbers

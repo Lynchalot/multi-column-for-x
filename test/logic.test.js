@@ -504,6 +504,28 @@ test('controls: one list of the test ids of the buttons that are pressed, in the
   for (const k of ['like', 'repost', 'repostConfirm', 'bookmark', 'reply', 'tweetText']) assert.ok(L.CONTROLS[k].length, k);
 });
 
+test('the new X\'s action row: each button gets the old test id, on or off by aria-pressed', () => {
+  const row = (like, rt, bm, bmLabel) => [
+    { label: '3187 Replies. Reply', pressed: null }, { label: '3392 reposts. ' + (rt ? 'Reposted' : 'Repost'), pressed: String(rt), popup: true },
+    { label: '15165 Likes. ' + (like ? 'Liked' : 'Like'), pressed: String(like) }, { label: bmLabel || (bm ? 'Remove bookmark' : 'Bookmark'), pressed: String(bm) },
+    { label: 'Share', pressed: null, popup: true, share: true }];
+  // (as read on real X, 2026-12-13: plain, and posts the account had liked, reposted and bookmarked)
+  assert.deepEqual(L.rowNames(row(false, false, false)), ['reply', 'retweet', 'like', 'bookmark', null]);
+  assert.deepEqual(L.rowNames(row(true, false, true)), ['reply', 'retweet', 'unlike', 'removeBookmark', null]);
+  assert.deepEqual(L.rowNames(row(true, true, true)), ['reply', 'unretweet', 'unlike', 'removeBookmark', null]);
+  assert.deepEqual(L.rowNames(row(false, false, false, '679 Bookmarks. Bookmark')), ['reply', 'retweet', 'like', 'bookmark', null], 'a post\'s own page counts its bookmarks');
+  // another language: the order and aria-pressed still say which is which
+  const de = [{ label: '12 Antworten. Antworten', pressed: null }, { label: '3 Reposts. Reposten', pressed: 'false', popup: true },
+    { label: '9 Gefällt mir. Gefällt mir', pressed: 'true' }, { label: 'Lesezeichen', pressed: 'false' }, { label: 'Teilen', pressed: null, popup: true, share: true }];
+  assert.deepEqual(L.rowNames(de), ['reply', 'retweet', 'unlike', 'bookmark', null]);
+  // seen on real X's Home: an unnamed button after Share, and a Repost without its menu flag
+  assert.deepEqual(L.rowNames(row(false, false, false).concat({ label: '', pressed: null })), ['reply', 'retweet', 'like', 'bookmark', null, null]);
+  assert.deepEqual(L.rowNames([{ label: '3 Replies. Reply', pressed: null }, { label: '2 reposts. Repost', pressed: 'false' }, { label: '5 Likes. Like', pressed: 'false' }, { label: 'Bookmark', pressed: 'false' }]), ['reply', 'retweet', 'like', 'bookmark']);
+  assert.deepEqual(L.rowNames([{ label: '3 Replies. Reply', pressed: null }, { label: '2 reposts. Repost', pressed: null }, { label: '5 Likes. Like', pressed: 'false' }, { label: 'Bookmark', pressed: 'false' }]), ['reply', 'retweet', 'like', 'bookmark'], 'a protected account\u2019s Repost: disabled, with no aria-pressed');
+  // a video player's own group ("View media", "Play") is never a row: nothing there may be taken for Reply but the first
+  assert.deepEqual(L.rowNames([{ label: 'View media', pressed: null }, { label: 'Play', pressed: null }]).slice(1), [null]);
+});
+
 test('the words on X\'s translation controls come from one table, and the patterns are anchored to the whole label', () => {
   const tr = L.wordPattern('translate'), orig = L.wordPattern('original'), from = L.wordPattern('translatedFrom', false);
   assert.ok(tr.test('Translate post') && tr.test('translate Tweet') && tr.test('Show translation'));

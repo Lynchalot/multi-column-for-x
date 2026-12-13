@@ -354,6 +354,35 @@ var XMCLogic = (function () {
   };
   const controlSel = (kind, which) => (which === undefined ? CONTROLS[kind] : [CONTROLS[kind][which]]).map((id) => `[data-testid="${id}"]`).join(',');
 
+  // The new X (seen 2026-12) has no test ids in a post's action row. Its buttons, in order: Reply ("3187 Replies. Reply"), Repost (opens a menu;
+  // aria-pressed; "… Repost" / "… Reposted"), Like (aria-pressed; "… Like" / "… Liked"), Bookmark (aria-pressed; "Bookmark" or "N Bookmarks. Bookmark"
+  // / "Remove bookmark"), Share (opens a menu; data-engagement-action). rowNames takes them as [{ label, pressed: 'true'|'false'|null, popup, share }]
+  // and gives each the old test id (or null). Whether one is on is read from aria-pressed, which does not depend on X's language; which one is which
+  // from the English label when it says, else from the order.
+  function rowNames(btns) {
+    const names = btns.map(() => null);
+    const end = (b) => String(b.label || '').trim().replace(/^.*\.\s*/, '').toLowerCase(); // "3187 Replies. Reply" -> "reply"
+    const on = (b) => b.pressed === 'true';
+    const toggles = [];
+    btns.forEach((b, i) => {
+      if (b.share) return;
+      if (end(b) === 'repost' || end(b) === 'reposted') { names[i] = on(b) ? 'unretweet' : 'retweet'; return; } // (a protected account's: disabled, no aria-pressed)
+      if (b.pressed === null || b.pressed === undefined) { if (end(b) === 'reply' || (i === 0 && !b.popup)) names[i] = 'reply'; return; } // (by place only the first)
+      if (b.popup) { names[i] = on(b) ? 'unretweet' : 'retweet'; return; }
+      toggles.push(i);
+    });
+    const left = [];
+    for (const i of toggles) {
+      const w = end(btns[i]);
+      if (w === 'like' || w === 'liked') names[i] = on(btns[i]) ? 'unlike' : 'like';
+      else if (w === 'bookmark' || w === 'remove bookmark') names[i] = on(btns[i]) ? 'removeBookmark' : 'bookmark';
+      else left.push(i);
+    }
+    const kinds = [['like', 'unlike'], ['bookmark', 'removeBookmark']].filter(([a, b]) => !names.includes(a) && !names.includes(b));
+    left.forEach((i, k) => { if (kinds[k]) names[i] = kinds[k][on(btns[i]) ? 1 : 0]; });
+    return names;
+  }
+
   // What can go with a reply: up to four pictures (JPEG, PNG, WebP), or one GIF or one video (MP4, QuickTime), never a mix (X's own rule).
   // have and adding are lists of { type }; the answer is which of `adding` are taken (by position) and a line for each that was not.
   const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/, SINGLE_TYPES = /^(image\/gif|video\/(mp4|quicktime))$/;
@@ -463,7 +492,7 @@ var XMCLogic = (function () {
     return why.join('; ');
   }
 
-  const api = { xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
+  const api = { xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, rowNames, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

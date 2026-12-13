@@ -35,7 +35,9 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
     const gql = /^(?:\/i\/api)?\/graphql\/[^/]+\/(\w+)/.exec(u.pathname); // (the new X asks /graphql/ID/Op: ?newx=1)
     if (gql) {
-      const finish = (vars) => send(200, 'application/json', JSON.stringify(api.respond(gql[1], vars)));
+      // (the new X sends Grok's translation with a post in another language: here every other Japanese post, i % 14 === 0, on /graphql/ only)
+      const grok = (o) => { if (!o || typeof o !== 'object') return; if (o.legacy && o.rest_id && o.legacy.lang === 'ja' && Number(o.rest_id) % 14 === 0) o.grok_translated_post_with_availability = { __typename: 'ApiGrokTranslateResponse', is_available: true, data: { entities: {}, source_language: 'ja', translation: 'Grok: post ' + o.rest_id + ' in English' } }; for (const k in o) grok(o[k]); };
+      const finish = (vars) => { const out = api.respond(gql[1], vars); if (!u.pathname.startsWith('/i/api')) grok(out); send(200, 'application/json', JSON.stringify(out)); };
       if (req.method === 'POST') {
         let raw = ''; req.on('data', (c) => { raw += c; });
         req.on('end', () => { let v = {}; try { v = JSON.parse(raw || '{}').variables || {}; } catch { /* empty */ } finish(v); });
@@ -59,8 +61,36 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
     if (u.pathname === '/favicon.ico') return send(204, 'image/x-icon', '');
     let html = pageFor(u.pathname);
     if (html && u.searchParams.get('newx') === '1') html = html.replace('<div id="layers"></div>', '<div id="layers"></div>' + NEWX);
+    // ?stream=1 (a profile on the new X, seen 2026-12-13): the first page of posts is not asked for; X's server puts its answer in the page, in a
+    // script that hands it to X's app ($R), under a key made of the query's id and its variables. Later pages are asked for as usual.
+    if (html && u.searchParams.get('stream') === '1') {
+      const handle = u.pathname.split('/').filter(Boolean)[0] || '';
+      const vars = { count: 20, cursor: null, screenName: handle };
+      const key = 'strm1' + JSON.stringify(vars), value = JSON.stringify(api.respond('UserOriginalsTimeline', vars));
+      // the profile, in the new shape (seen 2026-12-13): a short answer first (no counts), then the whole one
+      const who = { screenName: handle, withIdentity: true };
+      const short = { data: { user_result_by_screen_name: { id: 'u', result: { __typename: 'User', rest_id: '5', core: { screen_name: handle }, legacy: { withheld_scope: '' } } } } };
+      const whole = { data: { user_result_by_screen_name: { id: 'u', result: { __typename: 'User', rest_id: '5', core: { name: 'Streamed Five', screen_name: handle, created_at_ms: Date.UTC(2008, 5, 1) },
+        avatar: { image_url: origin + '/img/a5_normal.svg' }, banner: { image_url: origin + '/img/b5' }, location: { location: 'Low Orbit' },
+        profile_bio: { description: 'A bio that came inside the page', entities: { description: { urls: [] } } }, relationship_counts: { followers: 4321, following: 12 }, legacy: { withheld_scope: '' } } } } };
+      const prof = (b) => '<script>($R=>$R.tsr.next({kind:1,requestId:2,key:' + lit('prof1' + JSON.stringify(who)) + ',result:{kind:0,value:' + lit(JSON.stringify(b)) + '}}))(window.$R);document.currentScript.remove()</script>';
+      const lit = (t) => JSON.stringify(t).replace(/<\//g, '<\\/');
+      html = html.replace('<div id="layers"></div>', '<div id="layers"></div><script>window.$R=window.$R||{tsr:{next:(x)=>{window.__streamFirst=JSON.parse(x.result.value);}}};window.__streamFeed="UserOriginalsTimeline";window.__streamVars=' + JSON.stringify({ screenName: handle }) + ';</script>'
+        + prof(short) + prof(whole)
+        + '<script>($R=>$R.tsr.next({kind:1,requestId:4,key:' + lit(key) + ',result:{kind:0,value:' + lit(value).replace(/^(.{2000})/s, '$1\u0000SPLIT\u0000') + '}}))(window.$R);document.currentScript.remove()</script>');
+      // and the extension's own scripts start late, as a browser's "document idle" does on real X: after X has made a handful of other requests
+      const srcs = [...html.matchAll(/<script src="(\/ext\/src\/(?!hook)[^"]+)"><\/script>/g)].map((m) => m[1]);
+      html = html.replace(/<script src="\/ext\/src\/(?!hook)[^"]+"><\/script>/g, '');
+      html = html.replace('</body>', '<script>(async()=>{ for(let i=0;i<8;i++) await fetch((window.__gql||"/graphql/")+"n"+i+"/SidebarNoise",{method:"POST",body:"{}"}); for(const s of ' + JSON.stringify(srcs) + '){ await new Promise((ok)=>{ const e=document.createElement("script"); e.src=s; e.onload=ok; e.onerror=ok; document.body.append(e); }); } })();</script></body>');
+    }
     if (html && bare) html = html.replace(/<script src="\/ext\/src\/[^"]+"><\/script>/g, '').replace('<link rel="stylesheet" href="/ext/src/styles.css">', '');
     if (html && cspHeader) res.setHeader('Content-Security-Policy', cspHeader);
+    if (html && html.includes('\u0000SPLIT\u0000')) { // (?stream=1: the page comes in two pieces, the break inside the big script, as a network delivers it)
+      const [a, b] = html.split('\u0000SPLIT\u0000');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.write(a);
+      return void setTimeout(() => res.end(b), 400);
+    }
     return html ? send(200, 'text/html; charset=utf-8', html) : send(404, 'text/plain', 'not found');
   };
   const server = tls ? require('node:https').createServer(tls, handler) : http.createServer(handler);
