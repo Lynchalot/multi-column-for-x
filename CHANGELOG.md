@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.49.24
+- **Every post in another language can now be translated in the feed without opening it.** X's timeline brings Grok's translation with most such posts (shown at once since 0.49.23). For the rest, X says "not available" in the timeline but has the translation on the post's own page (checked on real X: three Japanese posts and one Catalan on Home). Those cards are now translated quietly a little before you scroll to them: the post's page is opened on X's hidden side, the same way comments are loaded, a few a minute at most. A card only changes while it is out of sight, so nothing you are reading moves. A post's page that brings a translation (when its comments load, say) also translates its card.
+- Fixed: liking or bookmarking from a page with no feed of its own could stop with "Cannot read properties of null (reading 'index')" in the browser's error list.
+- Tests: a foreign card below the screen is translated before it is reached and the cards in sight do not move. The stand-in now sends "not available" in the timeline and the translation on a post's page, as real X does.
+
 ## 0.49.23
 - **Replying works on X's rebuilt site**, from a card, the post panel and to a single comment, with pictures too. The new reply box (read on real X, nothing typed or sent) is a dialog with a plain text box, a file input and a Reply button with no test ids, in a layer of its own at the end of the page; on a post's own page the same box sits under the post. It is now found by that shape, not by its words, so it works in any language. Before, every reply ended with "X's reply box didn't open".
 - **Like, Repost and Bookmark checked on real X** (one NASA post, each undone at once, with the owner's leave): X's own record agreed with the card each time, except one: bookmark and then un-bookmark two seconds later left the post bookmarked, because X's button still showed the first press and the second was taken as already done. A second press on the same post within ten seconds now waits for X to catch up, and on the new site (where the button is one toggle) presses it all the same.

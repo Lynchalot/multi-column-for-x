@@ -36,7 +36,9 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
     const gql = /^(?:\/i\/api)?\/graphql\/[^/]+\/(\w+)/.exec(u.pathname); // (the new X asks /graphql/ID/Op: ?newx=1)
     if (gql) {
       // (the new X sends Grok's translation with a post in another language: here every other Japanese post, i % 14 === 0, on /graphql/ only)
-      const grok = (o) => { if (!o || typeof o !== 'object') return; if (o.legacy && o.rest_id && o.legacy.lang === 'ja' && Number(o.rest_id) % 14 === 0) o.grok_translated_post_with_availability = { __typename: 'ApiGrokTranslateResponse', is_available: true, data: { entities: {}, source_language: 'ja', translation: 'Grok: post ' + o.rest_id + ' in English' } }; for (const k in o) grok(o[k]); };
+      // The rest say is_available: false in a timeline, and have it on the post's own page (TweetDetail), as on real X (seen 2026-12-13)
+      const page = gql[1] === 'TweetDetail' && !u.searchParams.get('nogrok'); // (nogrok: as a post page without it, window.__noGrokPage)
+      const grok = (o) => { if (!o || typeof o !== 'object') return; if (o.legacy && o.rest_id && o.legacy.lang === 'ja') o.grok_translated_post_with_availability = page || Number(o.rest_id) % 14 === 0 ? { __typename: 'ApiGrokTranslateResponse', is_available: true, data: { entities: {}, source_language: 'ja', translation: 'Grok: post ' + o.rest_id + ' in English' } } : { __typename: 'ApiGrokTranslateResponse', is_available: false }; for (const k in o) grok(o[k]); };
       const finish = (vars) => { const out = api.respond(gql[1], vars); if (!u.pathname.startsWith('/i/api')) grok(out); send(200, 'application/json', JSON.stringify(out)); };
       if (req.method === 'POST') {
         let raw = ''; req.on('data', (c) => { raw += c; });

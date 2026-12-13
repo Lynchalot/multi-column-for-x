@@ -4499,13 +4499,14 @@ browserTest('Translate waits for X to draw its Translate control (it appears a m
 }, 120000);
 
 browserTest('the new X: Translate finds the post on X\u2019s page and reads the translated words from the new box X draws (no lang on it)', async (e) => {
-  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true } });
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true, autoTranslate: false } }); // (nothing translated ahead or from the timeline: the press goes to X's page)
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
+    await page.evaluate(() => { window.__noGrokPage = true; }); // (the post's page without Grok's translation in its data: X's box is read)
     await page.waitForTimeout(1000);
     await page.evaluate(() => { window.__xlShow = true; }); // (the new X words it "Show translation")
-    await page.evaluate(() => window.__xmc.view.cards.find((x) => x.lang === 'ja' && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')).el.querySelector('.xmc-translate').click());
+    await page.evaluate(() => window.__xmc.view.cards.find((x) => x.lang === 'ja' && !x.xlate && x.el && x.el.isConnected && x.el.querySelector('.xmc-translate')).el.querySelector('.xmc-translate').click());
     const side = '.xmc-view:not(.xmc-out) .xmc-vside';
     await page.waitForSelector(side + ' .xmc-xlate:not([hidden])', { timeout: 30000 });
     assert.match(await page.locator(side + ' .xmc-xlate').innerText(), /Translated: Post /);
@@ -7055,8 +7056,8 @@ browserTest('the new X: a post that came with Grok’s translation is translated
     await page.evaluate(() => { window.__xl = 0; document.querySelector('.xmc-card[data-xmc-pick] .xmc-translate').click(); });
     await page.waitForSelector('.xmc-xlate:not([hidden])', { timeout: 5000 });
     const ms = Date.now() - t0;
-    const r = await page.evaluate(() => ({ text: document.querySelector('.xmc-xlate:not([hidden])').innerText, xl: window.__xl, onPost: /\/status\//.test(location.pathname) }));
-    assert.match(r.text, new RegExp('Translated from Japanese[\\s\\S]*Grok: post ' + id + ' in English'), r.text);
+    const r = await page.evaluate(() => ({ text: document.querySelector('.xmc-card[data-xmc-pick] .xmc-xlate:not([hidden]), .xmc-xlate:not([hidden])').textContent, xl: window.__xl, onPost: /\/status\//.test(location.pathname) }));
+    assert.match(r.text, new RegExp('Translated from Japanese.*Grok: post ' + id + ' in English'), r.text);
     assert.equal(r.xl, 0, 'X’s own Translate was not pressed');
     assert.equal(r.onPost, false, 'X’s page did not go to the post');
     assert.ok(ms < 2500, 'at once: ' + ms + ' ms');
@@ -7123,3 +7124,26 @@ browserTest('the new X: a card whose post came with Grok’s translation shows t
     assert.equal(await page.evaluate(() => document.querySelector('.xmc-card[data-xmc-pick] > .xmc-xlate').hidden), false, 'and the translation again');
   });
 }, 60000);
+
+browserTest('the new X: a post in another language that came without a translation is translated quietly a little before you reach it (X has it on the post’s page), and nothing on screen moves', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true, cols: 2 } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    // a Japanese card with no translation yet, a little below the screen
+    const pick = () => page.evaluate(() => { const s = document.querySelector('.xmc-scroller').getBoundingClientRect(); const t = window.__xmc.view.cards.find((x) => x.el && x.el.isConnected && !x.xlate && x.el.querySelector(':scope > .xmc-translate:not(.xmc-xlhere)') && x.el.getBoundingClientRect().top > s.bottom + 40 && x.el.getBoundingClientRect().top < s.bottom + s.height); if (!t) return null; t.el.dataset.xmcPick = '1'; return t.id; });
+    let id = await pick();
+    for (let i = 0; !id && i < 10; i++) { await page.evaluate(() => { document.querySelector('.xmc-scroller').scrollTop += 600; }); await page.waitForTimeout(1500); id = await pick(); }
+    assert.ok(id, 'a Japanese card without a translation just below the screen');
+    // what is on screen, to see that nothing moves
+    const onScreen = () => page.evaluate(() => { const s = document.querySelector('.xmc-scroller').getBoundingClientRect(); return [...document.querySelectorAll('.xmc-card')].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > s.top && r.top < s.bottom; }).map((c) => Math.round(c.getBoundingClientRect().top)).join(','); });
+    const before = await onScreen();
+    await page.waitForFunction(() => { const c = document.querySelector('.xmc-card[data-xmc-pick]'); const tr = c && c.querySelector(':scope > .xmc-xlate'); return tr && !tr.hidden; }, null, { timeout: 30000 });
+    assert.equal(await onScreen(), before, 'the cards in sight did not move');
+    const r = await page.evaluate(() => { const c = document.querySelector('.xmc-card[data-xmc-pick]'); return { text: c.querySelector(':scope > .xmc-xlate').textContent, btn: c.querySelector('.xmc-translate').textContent, panel: !!document.querySelector('.xmc-view:not(.xmc-out)'), path: location.pathname }; });
+    assert.match(r.text, new RegExp('Translated from Japanese.*Grok: post ' + id + ' in English'));
+    assert.equal(r.btn, 'Show original');
+    assert.equal(r.panel, false, 'no panel opened');
+    assert.ok(!/\/status\//.test(r.path), 'X’s page went back');
+  });
+}, 90000);

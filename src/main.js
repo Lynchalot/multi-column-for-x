@@ -277,6 +277,7 @@
         remember(fresh);
         const draw = pagers.get(pg.focalId); if (draw) setTimeout(draw, 0);
       };
+      if (d) takeTranslations([d.focal].concat(d.replies)); // (X sends Grok's translation with a post's own page even when the timeline said it had none)
       const have = d ? state.details.get(d.focalId) : null;
       if (d && have) addPage(have, d); // X sends the first page again whenever the post is opened again, then the later ones
       else if (d && d.paged) { const w = waitingPages.get(d.focalId) || []; w.push(d); waitingPages.set(d.focalId, w); } // arrived before the first page: kept for it
@@ -2050,6 +2051,7 @@
           t.el.classList.toggle('xmc-read', read);
           if (t.repostedBy) { const ctx = t.el.querySelector(':scope > .xmc-ctx span'); if (ctx) ctx.textContent = ctxText(t); } // a card kept from before may say something else now
           if (trackSeen()) readObserver.observe(t.el);
+          feedXlate.watch(t);
         }
       }
       if (!fresh.length) break;
@@ -2536,7 +2538,7 @@
     if (art) return art;
     const began = Date.now();
     const f = activeFeed();
-    const idx = f && f.index.get(t.id);
+    const idx = f ? f.index.get(t.id) : undefined; // (no feed for this page, a post's own page say: `f && …` gave null, which went on to read f.index and threw)
     if (idx === undefined) return null;
     for (let i = 0; i < 70 && !art; i++) {
       if (budget && Date.now() - began > budget) break;
@@ -4543,6 +4545,54 @@
     if (!translations.has(t.id) && t.xlate && t.xlate.text) translations.set(t.id, { text: t.xlate.text, from: langName(t.xlate.from) });
     return translations.get(t.id);
   }
+  // Translations that arrived with a post's own page (a visit for its comments, or one made here for this): kept, and a card in the feed that still
+  // shows the plain "Translate post" takes it in place, when doing so moves nothing you are looking at (see feedXlate)
+  function takeTranslations(list) {
+    for (const x of list) {
+      if (!x || !x.id || !x.xlate || !x.xlate.text || translations.has(x.id)) continue;
+      translations.set(x.id, { text: x.xlate.text, from: langName(x.xlate.from) });
+      const t = state.byId.get(x.id);
+      if (t && t.el) feedXlate.paint.add(t);
+    }
+    if (feedXlate.paint.size) feedXlate.wake();
+  }
+  // X's timeline sends Grok's translation with most posts in other languages (shown at once, see renderCard); for the rest, X has it only on the
+  // post's own page. Those cards are translated a little before you reach them: one at a time, from a card that is within a screen and a half
+  // below the bottom of the screen (so the card growing or shrinking moves nothing in sight), through the same quiet visit that fetches comments,
+  // and only a few a minute (the budget shared with the other lookups made in case you want them). A card that has come into view meanwhile
+  // takes its translation once it is out of sight again, or straight away if you point at it (it is then answered without a visit).
+  const feedXlate = {
+    want: new Set(), paint: new Set(), timer: 0, used: [],
+    io: new IntersectionObserver((es) => {
+      for (const e of es) { const t = tweetOf.get(e.target); if (!t) continue; if (e.isIntersecting) feedXlate.want.add(t); else feedXlate.want.delete(t); }
+      if (feedXlate.want.size) feedXlate.wake();
+    }, { root: scroller, rootMargin: '0px 0px 150% 0px' }),
+    watch(t) { if (settings.autoTranslate && t.xlateLater && t.el && needsTranslation(t) && !xlateOf(t)) this.io.observe(t.el); }, // (only where X said it has one on the post's page: the old X had to be asked by pressing its button, which is too much to do unasked)
+    wake() { if (!this.timer) this.timer = setTimeout(() => { this.timer = 0; guard('feed-translate', () => this.step()); }, 1200); },
+    below(t) { const r = t.el.getBoundingClientRect(), s = scroller.getBoundingClientRect(); return r.top >= s.bottom || r.bottom <= s.top; }, // (out of sight: below the screen, or above it, where the columns hold their place)
+    step() {
+      for (const t of [...this.paint]) {
+        if (!t.el || !t.el.isConnected) { this.paint.delete(t); continue; }
+        if (!this.below(t)) continue;
+        this.paint.delete(t);
+        const b = t.el.querySelector(':scope > .xmc-translate:not(.xmc-xlhere)'), words = t.el.querySelector(':scope > .xmc-text');
+        if (b && words && settings.autoTranslate) { b.classList.add('xmc-xlhere'); b.removeAttribute('title'); wireTranslate(b, words, t); }
+        this.io.unobserve(t.el);
+      }
+      const now = Date.now();
+      while (this.used.length && now - this.used[0] > 60000) this.used.shift();
+      const busy = xlateRuns.size || state.peek || state.posting || document.hidden || root.hidden || now - lastScrollAt < 700 || this.used.length >= 4 || !bgAllowed();
+      if (!busy && settings.autoTranslate) {
+        const t = [...this.want].find((x) => x.el && x.el.isConnected && !xlateOf(x) && !xlateWarmed.has(x.id) && this.below(x) && x.el.getBoundingClientRect().top >= scroller.getBoundingClientRect().bottom);
+        if (t) {
+          this.want.delete(t); xlateWarmed.add(t.id); this.used.push(now); bgUsed();
+          trace('translate', 'ahead ' + t.id);
+          translateOnX(t, null, { warm: true }).then((res) => { if (res && res.ok && t.el) { this.paint.add(t); this.wake(); } }).catch(() => {});
+        }
+      }
+      if (this.paint.size || (this.want.size && settings.autoTranslate)) this.wake();
+    },
+  };
   const xlateRuns = new Map(); // post id -> the translation being fetched (asked for by a press, or begun when the button was pointed at)
   const xlateWaiting = new Map(); // post id -> { resolve, lap }: asked for while its comments are on their way
   function settleXlate(id, res) { const w = xlateWaiting.get(id); if (w) { xlateWaiting.delete(id); w.resolve(res); } }

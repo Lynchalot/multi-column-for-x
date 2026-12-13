@@ -323,6 +323,7 @@ var XMCParse = (function () {
       lang: legacy.lang || '',
       card: parseCard(r, legacy),
       xlate: grokTranslation(r),
+      xlateLater: !!(r.grok_translated_post_with_availability && r.grok_translated_post_with_availability.is_available === false), // (the new X: none in this list, but X has it on the post's own page)
     };
   }
 
