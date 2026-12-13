@@ -121,9 +121,10 @@ var XMCSettings = (function () {
         { key: 'reelsQuiet', type: 'bool', def: true, label: 'Reels: hide the buttons over the post when the mouse and keys are still' },
         { key: 'doubleLike', type: 'bool', def: true, label: 'Reels: double-click a picture or video to like it' },
         { key: 'reelsProfiles', type: 'bool', def: true, label: 'Reels on profile, Bookmarks and Search pages (a Reels button in the top bar), and \u201cOpen in Reels from here\u201d in a post\u2019s menu everywhere' },
-        { key: 'folderButton', type: 'bool', def: true, label: 'Library (Save on posts, and boards in the left menu)' },
+        { key: 'folderButton', type: 'bool', def: false, hidden: true, label: 'Library (Save on posts, and boards in the left menu)' },
         { key: 'findBar', type: 'bool', def: true, label: 'Search and narrowing on Likes, Bookmarks and lists of people (a row under the top bar)' },
         { key: 'prefetchNext', type: 'bool', def: true, label: 'Get the next post ready while a post is open' },
+        { key: 'exploreMore', type: 'bool', def: true, label: 'More to explore under an open post' },
         { key: 'openIn', type: 'select', def: 'view', label: 'Open posts and profiles', options: [['view', 'Posts in a panel over the columns, profiles in a new tab'], ['newtab', 'In a new tab (you keep your place here)'], ['sametab', 'In this tab']] },
         { key: 'blurBehind', type: 'bool', def: true, label: 'Blur the columns behind an open post', help: 'Turns itself off if your computer struggles with it.' },
         { key: 'commentSort', type: 'select', def: 'relevant', label: 'Order comments by', options: [['relevant', 'Relevant (as X ranks them)'], ['recent', 'Most recent'], ['likes', 'Most liked']] },
@@ -224,8 +225,8 @@ var XMCSettings = (function () {
 
   // Bump when a default changes: values saved by older versions for those keys were never a choice
   // (older versions saved everything), so they're dropped rather than allowed to pin the old default.
-  const VERSION = 12;
-  const DEFAULT_CHANGED_IN = { 2: ['hideDmDrawer'], 6: ['hideDmDrawer', 'hideGrokDrawer'], 7: ['hideDmDrawer', 'hideGrokDrawer'], 8: ['hideDmDrawer', 'hideGrokDrawer'], 9: ['openIn'], 10: ['branding'], 11: ['collapseReposts'], 12: ['mediaGallery'] };
+  const VERSION = 13;
+  const DEFAULT_CHANGED_IN = { 2: ['hideDmDrawer'], 6: ['hideDmDrawer', 'hideGrokDrawer'], 7: ['hideDmDrawer', 'hideGrokDrawer'], 8: ['hideDmDrawer', 'hideGrokDrawer'], 9: ['openIn'], 10: ['branding'], 11: ['collapseReposts'], 12: ['mediaGallery'], 13: ['folderButton'] };
   // the old default of a setting, as older versions saved it: dropped (it was never a choice) so the new default applies
   const OLD_DEFAULTS = { 3: { dlPattern: 'X/{account}/{tweetId}-{serial}' }, 4: { dlFolder: '' }, 5: { minColWidth: 440 } };
 

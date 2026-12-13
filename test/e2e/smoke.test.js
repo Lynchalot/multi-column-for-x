@@ -250,7 +250,7 @@ browserTest('stepping through posts skips the ones already read when asked, and 
       await page.keyboard.press('Shift+ArrowRight');
       await page.waitForFunction((want) => { const v = document.querySelector('.xmc-view'); return v && v.innerText.includes('tweet ' + want + ' kind'); }, skip ? '89997' : '89999', { timeout: 4000 });
       await page.keyboard.press('Shift+ArrowLeft');
-      await page.waitForFunction((want) => document.querySelector('.xmc-view').innerText.includes('tweet ' + want + ' kind'), skip ? '89998' : '90000', { timeout: 4000 }); // (the way back is the one before, read or not)
+      await page.waitForFunction((want) => document.querySelector('.xmc-view .xmc-vpanel').innerText.includes('tweet ' + want + ' kind'), skip ? '89998' : '90000', { timeout: 4000 }); // (the way back is the one before, read or not)
     });
     await h.close();
   }
@@ -266,11 +266,11 @@ browserTest('a read post is counted when it has been in the panel, though its ca
     await page.keyboard.press('Shift+ArrowRight');
     await page.waitForTimeout(1200);
     await page.keyboard.press('Shift+ArrowLeft');
-    await page.waitForFunction(() => document.querySelector('.xmc-view').innerText.includes('tweet 90000 kind'), null, { timeout: 4000 });
+    await page.waitForFunction(() => document.querySelector('.xmc-view .xmc-vpanel').innerText.includes('tweet 90000 kind'), null, { timeout: 4000 });
     await page.keyboard.press('Shift+ArrowLeft'); // (nothing before the first)
     // forward again from 90000: 89999 was read in the panel a moment ago, so the walk passes it
     await page.keyboard.press('Shift+ArrowRight');
-    await page.waitForFunction(() => document.querySelector('.xmc-view').innerText.includes('tweet 89998 kind'), null, { timeout: 4000 });
+    await page.waitForFunction(() => document.querySelector('.xmc-view .xmc-vpanel').innerText.includes('tweet 89998 kind'), null, { timeout: 4000 });
   });
 });
 
@@ -325,7 +325,7 @@ browserTest('a video in the panel plays at once when asked (muted, or with the s
     assert.equal(await page.evaluate(() => window.__plays[0].muted), false, 'with the sound as it was left (not muted)');
     assert.equal(await openPostId(page), '89997');
     await page.evaluate(() => document.querySelector('.xmc-view video[data-video]').dispatchEvent(new Event('ended')));
-    await page.waitForFunction(() => /tweet 89994 kind/.test(document.querySelector('.xmc-view').innerText), null, { timeout: 4000 }); // (89996 was read; reposts are not shown on Home by default, so the quote after it is next)
+    await page.waitForFunction(() => /tweet 89994 kind/.test(document.querySelector('.xmc-view .xmc-vpanel').innerText), null, { timeout: 4000 }); // (89996 was read; reposts are not shown on Home by default, so the quote after it is next)
   });
   await run({ panelVideo: 'sound', videoEnd: 'stop' }, async (page) => {
     await page.waitForFunction(() => window.__plays.length === 1, null, { timeout: 4000 });
@@ -388,10 +388,10 @@ browserTest('the columns follow the panel, so the feed goes on drawing and loadi
     for (let k = 0; k < 50; k++) { // (a press at the end of what is loaded waits for more and then steps, without another press)
       const was = await openPostId(page);
       await page.keyboard.press('Shift+ArrowRight');
-      await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== id; }, was, { timeout: 12000 }).catch(() => { throw new Error('held up at step ' + k + ' (' + first + ' were drawn to begin with)'); });
+      await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== id; }, was, { timeout: 12000 }).catch(() => { throw new Error('held up at step ' + k + ' (' + first + ' were drawn to begin with)'); });
     }
     const r = await page.evaluate(() => {
-      const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText), id = m && m[1];
+      const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText), id = m && m[1];
       const i = window.__xmc.view.cards.findIndex((c) => c.id === id);
       const sc = document.querySelector('.xmc-scroller'), el = window.__xmc.view.cards[i].el, b = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
       return { i, n: window.__xmc.view.cards.length, top: sc.scrollTop, inView: r.bottom > b.top && r.top < b.bottom };
@@ -556,11 +556,11 @@ browserTest('the arrows to the next and previous post sit beside the panel, leve
     assert.equal(g.nextHit, true, 'nothing covers it');
     const first = await openPostId(page);
     await page.locator('.xmc-vnav.next').click();
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== id; }, first, { timeout: 5000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== id; }, first, { timeout: 5000 });
     g = await geo();
     assert.ok(g.prev && g.panel.l - g.prev.r >= 8 && g.panel.l - g.prev.r <= 40, 'previous is just outside the panel on the other side: ' + JSON.stringify(g));
     await page.locator('.xmc-vnav.prev').click();
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] === id; }, first, { timeout: 5000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] === id; }, first, { timeout: 5000 });
     // a window with no room beside the panel: the arrows are over its edges, on screen
     await page.setViewportSize({ width: 900, height: 900 });
     await page.waitForTimeout(400);
@@ -589,7 +589,7 @@ browserTest('the arrows follow the feed: one that was off because there was noth
     await page.waitForFunction(() => !document.querySelector('.xmc-vnav.next').hidden, null, { timeout: 3000 });
     const at = await openPostId(page);
     await page.locator('.xmc-vnav.next').click();
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== id; }, at, { timeout: 5000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== id; }, at, { timeout: 5000 });
   });
 });
 
@@ -603,7 +603,7 @@ browserTest('the arrows step through posts when a video in the panel has the foc
     await page.evaluate(() => document.querySelector('.xmc-view video[data-video]').focus());
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'VIDEO');
     await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => !/(?:tweet|number) 89997\b/.test(document.querySelector('.xmc-view').innerText), null, { timeout: 4000 });
+    await page.waitForFunction(() => !/(?:tweet|number) 89997\b/.test(document.querySelector('.xmc-view .xmc-vpanel').innerText), null, { timeout: 4000 });
   });
 });
 
@@ -825,7 +825,7 @@ browserTest('Reels: the first post opens at once and fills the page with no colu
     assert.equal(x.prev.w, 0, 'nothing before the first post');
     const first = await openPostId(page);
     await page.keyboard.press('ArrowDown');
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== id; }, first, { timeout: 4000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== id; }, first, { timeout: 4000 });
     assert.equal(await page.evaluate(() => document.querySelector('.xmc-view').className.includes('xmc-sd')), true, 'it comes up from below');
     await page.waitForFunction(() => !document.querySelector('.xmc-vnav.prev').hidden, null, { timeout: 3000 });
     x = await g();
@@ -833,7 +833,7 @@ browserTest('Reels: the first post opens at once and fills the page with no colu
     assert.notEqual(x.turn, 'none', 'and point up and down');
     // one rail on the post: up, its buttons, down; and the words' side has no row of buttons of its own
     const rail = await page.evaluate(() => { const r = document.querySelector('.xmc-vrail'); const post = document.querySelector('.xmc-vmwrap').getBoundingClientRect(), rr = r.getBoundingClientRect(); return { acts: [...r.querySelectorAll('[data-act]')].map((b) => b.dataset.act), navs: r.querySelectorAll('.xmc-vnav').length, inside: rr.right <= post.right && rr.left >= post.left, sideRow: document.querySelectorAll('.xmc-vside > .xmc-actions').length }; });
-    assert.deepEqual(rail, { acts: ['reply', 'repost', 'like', 'bookmark', 'folder', 'download', 'share'], navs: 2, inside: true, sideRow: 0 }, JSON.stringify(rail));
+    assert.deepEqual(rail, { acts: ['reply', 'repost', 'like', 'bookmark', 'download', 'share'], navs: 2, inside: true, sideRow: 0 }, JSON.stringify(rail));
     const likeId = await openPostId(page);
     await page.locator('.xmc-vrail [data-act="like"]').click(); // its buttons work from the rail
     await page.waitForFunction((id) => (window.__actions || []).includes('liked:' + id), likeId, { timeout: 15000 });
@@ -841,9 +841,9 @@ browserTest('Reels: the first post opens at once and fills the page with no colu
     await page.keyboard.press('s'); // and the keys find them there
     await page.waitForFunction(() => document.querySelector('.xmc-vrail [data-act="bookmark"]').classList.contains('on'), null, { timeout: 15000 });
     await page.keyboard.press('ArrowUp');
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] === id; }, first, { timeout: 4000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] === id; }, first, { timeout: 4000 });
     await page.locator('.xmc-vnav.next').click();
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== id; }, first, { timeout: 4000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== id; }, first, { timeout: 4000 });
     const second = await openPostId(page);
     await page.mouse.move(x.panel.l + 200, x.panel.t + 300);
     for (let k = 0; k < 6 && (await openPostId(page)) === second; k++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(700); } // the wheel over the post (through its pictures first, if it has several: the test below)
@@ -851,7 +851,7 @@ browserTest('Reels: the first post opens at once and fills the page with no colu
     await page.waitForTimeout(800);
     const third = await openPostId(page);
     await page.mouse.wheel(0, -240);
-    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] === id; }, second, { timeout: 4000 });
+    await page.waitForFunction((id) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] === id; }, second, { timeout: 4000 });
     assert.notEqual(third, second);
     // the empty page round the post is not a way out
     await page.mouse.click(x.root.l + 20, x.root.t + 400);
@@ -896,7 +896,7 @@ browserTest('Shift and the wheel, anywhere on the panel, go through the posts (o
     await e.ready(page);
     await openCard(page, '90000');
     await page.waitForSelector('.xmc-vside .xmc-ritem', { timeout: 20000 }); // comments to scroll over
-    const at = () => page.evaluate(() => (/(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText) || [])[1]);
+    const at = () => page.evaluate(() => (/(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText) || [])[1]);
     const box = await page.locator('.xmc-vside').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 200); // no Shift: the comments
@@ -904,13 +904,13 @@ browserTest('Shift and the wheel, anywhere on the panel, go through the posts (o
     assert.equal(await at(), '90000', 'the wheel alone does not change post');
     await page.keyboard.down('Shift');
     await page.evaluate(() => { const side = document.querySelector('.xmc-vside'); for (const dy of [200, 120, 120, 120, 60]) side.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, shiftKey: true, bubbles: true, cancelable: true })); }); // one flick: a burst of events a few milliseconds apart
-    await page.waitForFunction(() => !/(?:tweet|number) 90000\b/.test(document.querySelector('.xmc-view').innerText), null, { timeout: 4000 });
+    await page.waitForFunction(() => !/(?:tweet|number) 90000\b/.test(document.querySelector('.xmc-view .xmc-vpanel').innerText), null, { timeout: 4000 });
     await page.waitForTimeout(900);
     const second = await at();
     assert.equal(second, '89999', 'one step for a flick, not one for each event');
     await page.waitForTimeout(800);
     await page.mouse.wheel(0, -200); // and back
-    await page.waitForFunction(() => /(?:tweet|number) 90000\b/.test(document.querySelector('.xmc-view').innerText), null, { timeout: 4000 });
+    await page.waitForFunction(() => /(?:tweet|number) 90000\b/.test(document.querySelector('.xmc-view .xmc-vpanel').innerText), null, { timeout: 4000 });
     await page.keyboard.up('Shift');
   });
 }, 60000);
@@ -3931,7 +3931,7 @@ browserTest('a post closed and opened again while its comments are still queued 
     await page.waitForFunction(() => !document.querySelector('.xmc-view'), null, { timeout: 5000 });
     await open(1); // asked for again: the same request, wanted again
     await page.waitForFunction(() => document.querySelectorAll('.xmc-view .xmc-ritem').length >= 1, null, { timeout: 25000 });
-    assert.ok(!/Closed before it loaded/.test(await page.evaluate(() => document.querySelector('.xmc-view').innerText)), 'no failure shown');
+    assert.ok(!/Closed before it loaded/.test(await page.evaluate(() => document.querySelector('.xmc-view .xmc-vpanel').innerText)), 'no failure shown');
   });
 }, 90000);
 
@@ -4562,7 +4562,7 @@ browserTest('Bookmarks, Likes and Lists can be added to X\'s left menu (under Hi
     await e.ready(none.page);
     await none.page.waitForTimeout(800);
     assert.equal(await none.page.locator('[data-xmc-nav]:not([data-xmc-nav=folderButton])').count(), 0, 'nothing added by default');
-    assert.deepEqual(await none.page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]')].map((a) => a.dataset.xmcNav)), ['folderButton'], 'only the Library, by default');
+    assert.deepEqual(await none.page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]')].map((a) => a.dataset.xmcNav)), [], 'not even the Library (shelved)');
   });
   const h = await e.open('/home/', { settings: { v: 9, navBookmarks: true, navLikes: true, navLists: true } });
   await checked(h, async () => {
@@ -4737,7 +4737,7 @@ browserTest('saving a post gives a toast with Undo, and Undo puts it back', asyn
 });
 
 browserTest('the post panel shows the rest of each folder the post is in, from the kept copies, and a tile opens that post', async (e) => {
-  const h = await e.open('/home/', { width: 1600, height: 900 });
+  const h = await e.open('/home/', { width: 1600, height: 900, settings: { v: 13, hintSeen: true, folderButton: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -4925,17 +4925,17 @@ browserTest('Reels: the wheel over a post goes through its pictures first, then 
       await page.waitForTimeout(600);
     }
     await page.mouse.wheel(0, 240); // past the last picture: the next post
-    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== was; }, id, { timeout: 4000 });
+    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== was; }, id, { timeout: 4000 });
     await page.waitForTimeout(900);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, -240); // and up from the next post: back to this one (as the ← key does)
-    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] === was; }, id, { timeout: 4000 });
+    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] === was; }, id, { timeout: 4000 });
     await page.waitForFunction(() => document.querySelector('.xmc-vmwrap .xmc-car'), null, { timeout: 3000 });
     await page.waitForTimeout(900);
     // Shift and the wheel: the pictures are skipped, the next post comes up at once
     assert.equal((await pos())[0], 0);
     await page.evaluate(() => document.querySelector('.xmc-vmediapane').dispatchEvent(new WheelEvent('wheel', { deltaY: 240, shiftKey: true, bubbles: true, cancelable: true })));
-    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== was; }, id, { timeout: 4000 });
+    await page.waitForFunction((was) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== was; }, id, { timeout: 4000 });
   });
 });
 
@@ -5206,7 +5206,7 @@ browserTest('Reels: a picture is shown whole in a wide window, and a very tall o
     await page.evaluate(() => { const t = window.__xmc.postView.t; t.media[0].w = 1000; t.media[0].h = 5000; });
     await page.keyboard.press('ArrowDown'); await page.waitForTimeout(900);
     await page.keyboard.press('ArrowUp');
-    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] === n && document.querySelector('.xmc-vmwrap .xmc-vm.xmc-tall'); }, id, { timeout: 6000 });
+    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] === n && document.querySelector('.xmc-vmwrap .xmc-vm.xmc-tall'); }, id, { timeout: 6000 });
     await page.waitForTimeout(500);
     await page.evaluate(() => { const i = document.querySelector('.xmc-vm.xmc-tall img'); i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="2000"><rect width="400" height="2000" fill="#335"/></svg>'); });
     await page.waitForFunction(() => { const vm = document.querySelector('.xmc-vm.xmc-tall'); return vm.scrollHeight > vm.clientHeight + 100; }, null, { timeout: 5000 });
@@ -5220,7 +5220,7 @@ browserTest('Reels: a picture is shown whole in a wide window, and a very tall o
     await page.evaluate(() => { const vm = document.querySelector('.xmc-vm.xmc-tall'); vm.scrollTop = vm.scrollHeight; });
     await page.waitForTimeout(600); // a pause at the end, then a fresh flick goes on
     await page.mouse.wheel(0, 300); // (this post has several pictures: the next one comes, then the next post)
-    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return (m && m[1] !== n) || !document.querySelector('.xmc-vm.xmc-tall:not([hidden])'); }, id, { timeout: 4000 });
+    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return (m && m[1] !== n) || !document.querySelector('.xmc-vm.xmc-tall:not([hidden])'); }, id, { timeout: 4000 });
   });
 });
 
@@ -5284,7 +5284,7 @@ browserTest('Reels on a profile: a Reels button in the bar starts at the first p
     assert.match(chip.text, /1 of \d+/); assert.deepEqual(chip.tabs, ['Pictures and video', 'All posts*'], JSON.stringify(chip));
     const first = await openPostId(page);
     await page.keyboard.press('ArrowDown');
-    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view').innerText); return m && m[1] !== n; }, first, { timeout: 5000 });
+    await page.waitForFunction((n) => { const m = /(?:tweet|number) (\d+)\b/.exec(document.querySelector('.xmc-view .xmc-vpanel').innerText); return m && m[1] !== n; }, first, { timeout: 5000 });
     await page.waitForFunction(() => /2 of \d+/.test(document.querySelector('.xmc-vwho').textContent), null, { timeout: 3000 });
     // pictures and video: the list changes, and the switch says so
     await page.locator('.xmc-vtop .xmc-vfeedtab', { hasText: 'Pictures and video' }).click();
@@ -7237,7 +7237,7 @@ const boardsInit = (boards) => '(' + ((boards) => { if (localStorage.getItem('xm
   localStorage.setItem('xmc.folders', JSON.stringify(s)); }).toString() + ')(' + JSON.stringify(boards) + ')'; // (a script as text: the page gets the boards with it)
 
 browserTest('Library: Save on a post makes a board from a name and puts the post on it, without touching X’s bookmark; a second post goes on from the list', async (e) => {
-  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, folderButton: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7264,7 +7264,7 @@ browserTest('Library: Save on a post makes a board from a name and puts the post
 
 browserTest('Library: its entry in X’s left menu opens the boards (covers from their pictures); a board shows its pins in columns; search, rename, delete and undo; Esc closes it', async (e) => {
   const init = boardsInit([['fa', 'Moon', [['111', true], ['222', true], ['333', false]]], ['fb', 'Recipes', [['444', true]]]]);
-  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true }, init });
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, folderButton: true }, init });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7298,7 +7298,7 @@ browserTest('Library: its entry in X’s left menu opens the boards (covers from
 }, 90000);
 
 browserTest('Library: bookmarks seen on Bookmarks are kept as a board of their own, still there after a reload; /home#library opens the Library', async (e) => {
-  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
+  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, folderButton: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7314,7 +7314,7 @@ browserTest('Library: bookmarks seen on Bookmarks are kept as a board of their o
 
 browserTest('Library: a backup downloads the boards and the kept posts, and restoring it into an empty browser brings them back', async (e) => {
   const init = boardsInit([['fa', 'Moon', [['7', true]]]]);
-  const h = await e.open('/home/#library', { width: 1700, height: 900, settings: { v: 12, hintSeen: true }, init });
+  const h = await e.open('/home/#library', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, folderButton: true }, init });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7373,3 +7373,65 @@ browserTest('Search: once the Columns pill is pressed, a change of tab (Top / La
     assert.equal(await on(), false, 'off for search as a whole');
   });
 }, 60000);
+
+browserTest('More to explore: an open post scrolls down into a grid of more posts (pictures first); a tile opens its post there and Esc comes back; the wheel at the end never moves X’s page; none with the setting off', async (e) => {
+  const h = await e.open('/home/', { width: 2000, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 12, null, { timeout: 15000 });
+    const first = await page.evaluate(() => window.__xmc.view.cards.find((t) => t.media.length && !t.sensitive).id);
+    await page.evaluate((i) => { const t = window.__xmc.view.cards.find((x) => x.id === i); t.el.querySelector('.xmc-text').click(); }, first);
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 5000 });
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.xmc-vpanel .xmc-actions')].some((r) => /null/.test(r.textContent))), false, 'no stray word in the button row');
+    const pics = await page.evaluate(() => [...document.querySelectorAll('.xmc-explore .xmc-pin')].map((p) => (p.querySelector('.xmc-pin-pic') ? 1 : 0)));
+    assert.ok(pics.length >= 8, 'tiles: ' + pics.length);
+    const y0 = await page.evaluate(() => scrollY);
+    await page.mouse.move(150, 500);
+    for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => { const v = document.querySelector('.xmc-view'); return { top: v.scrollTop, end: v.scrollHeight - v.clientHeight, y: scrollY }; });
+    assert.ok(after.top > 300, 'the view scrolled down: ' + after.top);
+    assert.equal(after.y, y0, 'X’s page did not move');
+    const next = await page.evaluate(() => document.querySelector('.xmc-explore .xmc-pin').dataset.id);
+    await page.locator('.xmc-explore .xmc-pin-open').first().click();
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i && document.querySelector('.xmc-view').scrollTop === 0, next, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i, first, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.xmc-view'), null, { timeout: 5000 });
+    await page.evaluate(() => { window.__xmc.settings.exploreMore = false; });
+    await page.evaluate((i) => window.__xmc.view.cards.find((x) => x.id === i).el.querySelector('.xmc-text').click(), first);
+    await page.waitForSelector('.xmc-view .xmc-vpanel', { timeout: 5000 });
+    assert.equal(await page.locator('.xmc-explore').count(), 0, 'off: no grid');
+  });
+}, 90000);
+
+browserTest('scrolling into posts still on their way: the grey placeholders are only taken away once new posts reach past the foot of the screen (taking them first pulled Firefox’s view up a card’s height)', async (e) => {
+  const h = await e.open('/home/', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true }, init: 'window.__delay = 1500' });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => {
+      window.__early = []; window.__ghostsGone = 0;
+      const s = document.querySelector('.xmc-scroller');
+      const real = Element.prototype.remove;
+      Element.prototype.remove = function () {
+        if (this.classList && this.classList.contains('xmc-ghost') && this.isConnected) {
+          window.__ghostsGone++;
+          const viewBottom = s.getBoundingClientRect().top + s.clientHeight;
+          const lowest = Math.max(...[...document.querySelectorAll('.xmc-col')].map((c) => { const cards = [...c.children].filter((x) => !x.classList.contains('xmc-ghost')); const last = cards[cards.length - 1]; return last ? last.getBoundingClientRect().bottom : -Infinity; }));
+          const atEnd = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
+          if (atEnd && lowest < viewBottom - 1 && this.getBoundingClientRect().top < viewBottom) window.__early.push(Math.round(viewBottom - lowest));
+        }
+        return real.call(this);
+      };
+    });
+    await page.mouse.move(900, 500);
+    for (let i = 0; i < 120; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(50); }
+    await page.waitForTimeout(2500);
+    const r = await page.evaluate(() => ({ early: window.__early, gone: window.__ghostsGone, cards: window.__xmc.view.cards.length }));
+    assert.ok(r.gone > 0 && r.cards > 40, 'placeholders came and went: ' + JSON.stringify(r));
+    assert.deepEqual(r.early, [], 'no placeholder on screen was taken away before new posts were below it');
+  });
+}, 90000);

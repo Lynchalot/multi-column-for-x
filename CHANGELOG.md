@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0
+- **More to explore.** An open post now has more posts underneath it, as on Pinterest: scroll down past it (over the comments' end, the dimmed edges or a single picture) into a grid of the same person's posts first, then the ones after it in your feed, pictures first. Press one to open it there; Esc goes back to the post you came from. The wheel stops at the end of the grid and never scrolls X's page behind. Settings: "More to explore under an open post" (on). Not in Reels.
+- **The Library is shelved for now.** Its menu entry, the Save pill and the boards are off and hidden from Settings; nothing saved so far is deleted.
+- **Smooth scrolling into posts still loading (Firefox).** When you scrolled to the very end while posts were on their way, the page jerked up by about a card's height as they arrived. The grey placeholder cards were taken away a moment before the new posts were put in, so the page was briefly shorter than where you were, and Firefox pulled you up. The new posts now go in first. (Seen in a real Firefox: three jerks before, none after.)
+- Fixed: the open post's button row showed the word "null" where the Library's button was.
+
 ## 0.52.0
 - **Library, a page of its own.** A new "Library" entry in X's left menu opens your boards, Pinterest-style: a cover of each board's pictures, its name and count. Open a board to see its posts in columns; search, rename, delete (with Undo), or open a post. Esc or × closes it. "All saves" holds everything you saved, and "Your bookmarks" / "Your likes" hold the copies kept when you visit those pages.
 - **Save, the Pinterest way.** Point at a post and a red Save pill shows on its picture (or the corner of the card): press it to put the post on a board, or type a name to make a new one. This no longer touches X's bookmarks at all.

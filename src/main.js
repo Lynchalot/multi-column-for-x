@@ -1855,8 +1855,10 @@
   // Read the real column heights once per batch (one layout pass), then spread the batch using estimates.
   function placeBatch(items) {
     if (!items.length || !columns.length) return;
-    clearGhosts();
-    const heights = columns.map((c) => c.offsetHeight);
+    // The grey placeholders go AFTER the new cards are in, never before: taking them away first made the columns shorter for a moment, and
+    // Firefox pulled a view at the very end up by a card's height (the "jerk" while scrolling into posts still loading).
+    const ghostOf = (c) => { const g = c.lastElementChild; return g && g.classList.contains('xmc-ghost') ? g : null; };
+    const heights = columns.map((c) => { const g = ghostOf(c); return g ? Math.max(0, g.getBoundingClientRect().top - c.getBoundingClientRect().top - GAP) : c.offsetHeight; });
     const w = columns[0].clientWidth || 360;
     for (const { t, est } of items) {
       let i = 0;
@@ -1867,10 +1869,12 @@
       if (el.dataset.recycled === '1' && !recycled) restoreCard(t, el); // (an empty shell that nothing is counting would stay empty for good)
       // a card that hasn't been drawn yet counts as our estimate (not a flat 420px), so the columns stay level
       if (!el.dataset.sized) { el.style.containIntrinsicSize = 'auto ' + guess + 'px'; el.dataset.sized = '1'; }
-      columns[i].append(el);
+      const g = ghostOf(columns[i]);
+      if (g) columns[i].insertBefore(el, g); else columns[i].append(el);
       if (t.replyToId && settings.fetchContext) ctxObserver.observe(el);
       heights[i] += guess + GAP;
     }
+    clearGhosts(); // (renderFeed puts them back if more are still on their way)
   }
   // Where the SHORTEST column ends, in scroller coordinates. That is what decides when to draw more: the tallest
   // column says nothing about the blank space under a short one.
@@ -4046,7 +4050,7 @@
   const pinPic = (t) => (t.media || []).find((m) => m.thumb);
   const pinWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
   const pinHeight = (t, w) => { const m = pinPic(t); const pic = m ? Math.min(w * 2.2, w * (m.h || 3) / (m.w || 4)) : 0; const words = pinWords(t); return pic + 36 + (words ? Math.min(4, Math.ceil(words.length / 34)) * 18 + (pic ? 6 : 24) : 0); };
-  function renderPin(t, cur) {
+  function renderPin(t, cur, onOpen) {
     const m = pinPic(t), words = pinWords(t);
     const open = h('button', { type: 'button', className: 'xmc-pin-open', 'aria-label': 'Open the post by ' + ((t.author && t.author.name) || '') });
     if (m) {
@@ -4058,15 +4062,59 @@
       open.append(box);
     }
     if (words) open.append(h('span', { className: 'xmc-pin-words' + (m ? '' : ' only'), textContent: words.slice(0, 220) }));
-    open.addEventListener('click', () => openPostView(t, true));
+    open.addEventListener('click', (e) => { e.stopPropagation(); if (onOpen) onOpen(t); else openPostView(t, true); });
     const who = t.author ? h('div', { className: 'xmc-pin-who' }, t.author.avatar ? h('img', { src: t.author.avatar, alt: '', loading: 'lazy' }) : null, h('span', { textContent: t.author.name || '@' + t.author.handle })) : null;
     const pin = h('div', { className: 'xmc-pin' }, open, who);
+    pin.dataset.id = t.id;
     const save = savePin(t);
     if (save) { save.addEventListener('click', (e) => { e.stopPropagation(); openFolderPicker(t, save); }); pin.append(save); }
     if (cur && cur.board) pin.append(h('button', { type: 'button', className: 'xmc-pin-x', title: 'Take it off this board', 'aria-label': 'Take it off this board', onclick: (e) => { e.stopPropagation(); XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); pin.remove(); libUi.head.querySelector('.xmc-libcount') && (libUi.head.querySelector('.xmc-libcount').textContent = XMCFolders.count(folders, cur.board.id) + ' pins'); toast('Taken off ' + cur.board.name, () => { XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); libDraw(); }); } }, icon('close')));
     tweetOf.set(pin, t);
     updateActions(t, pin);
     return pin;
+  }
+  // Under an open post, as under a pin on Pinterest: scroll down past it into more to explore (what is already loaded: the same person's
+  // posts first, then the feed after this post, then before it; pictures first). A tile opens its post here; Esc comes back to this one.
+  const EXPLORE_MAX = 240;
+  function exploreList(t) {
+    const mine = (t.author.handle || '').toLowerCase(), seen = new Set([t.id]), pics = [], words = [];
+    const take = (x) => { if (!x || x.person || !x.author || x.promoted || seen.has(x.id)) return; seen.add(x.id); (pinPic(x) ? pics : words).push(x); };
+    const cards = view.cards, i = cards.indexOf(t);
+    for (const x of cards) if (x.author && (x.author.handle || '').toLowerCase() === mine) take(x);
+    for (let k = i + 1; k < cards.length; k++) take(cards[k]);
+    for (let k = i - 1; k >= 0; k--) take(cards[k]);
+    return pics.concat(words).slice(0, EXPLORE_MAX);
+  }
+  function exploreGrid(t, el) {
+    const list = exploreList(t);
+    if (list.length < 4) return null;
+    const body = h('div', { className: 'xmc-pins xmc-explore-pins' });
+    const sec = h('section', { className: 'xmc-explore', 'aria-label': 'More to explore' }, h('h2', { className: 'xmc-explore-head', textContent: 'More to explore' }), body);
+    const g = { cols: [], heights: [], w: 0, shown: 0 };
+    const more = () => {
+      const end = Math.min(list.length, g.shown + 40);
+      for (; g.shown < end; g.shown++) {
+        const x = list[g.shown];
+        let k = 0;
+        for (let i = 1; i < g.heights.length; i++) if (g.heights[i] < g.heights[k] - 1) k = i;
+        g.cols[k].append(renderPin(x, null, (p) => openPostView(p, true, null, { back: cameFrom() })));
+        g.heights[k] += pinHeight(x, g.w) + PIN_GAP;
+      }
+    };
+    const lay = () => {
+      const W = body.clientWidth;
+      if (!W) return;
+      const n = Math.max(2, Math.floor((W + PIN_GAP) / (PIN_W + PIN_GAP)));
+      if (n === g.cols.length) return;
+      g.cols = Array.from({ length: n }, () => h('div', { className: 'xmc-pincol' }));
+      g.heights = new Array(n).fill(0); g.w = Math.floor((W - PIN_GAP * (n - 1)) / n);
+      const was = g.shown; g.shown = 0;
+      body.replaceChildren(...g.cols);
+      while (g.shown < Math.max(was, 1) && g.shown < list.length) more();
+    };
+    el.addEventListener('scroll', () => { if (el.scrollTop + el.clientHeight > el.scrollHeight - 900) more(); }, { passive: true });
+    sec._lay = lay;
+    return sec;
   }
   function newBoard() {
     const box = h('input', { className: 'xmc-libname-in', type: 'text', placeholder: 'Name the board', maxLength: 50, 'aria-label': 'New board name', spellcheck: false });
@@ -4356,6 +4404,7 @@
     // the wheel flicks between the pictures (a trackpad sends a burst: one step per flick, not one per event)
     let wheelAt = 0;
     pane.addEventListener('wheel', (e) => {
+      if (pane.closest('.xmc-explorable') && pane.querySelectorAll(':scope > .xmc-vm').length < 2) return; // (one picture: the wheel goes down to more to explore)
       e.preventDefault();
       const d = wheelPx(e, Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX);
       if (Math.abs(d) < 4 || e.timeStamp - wheelAt < 380) return;
@@ -4458,7 +4507,7 @@
     if (t.thread && t.thread.length) side.append(renderThread(t));
     const actions = h('div', { className: 'xmc-actions' });
     if (parent) actions.append(actionBtn('reply', 'Reply'), actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'));
-    else actions.append(actionBtn('reply', 'Comments'), actionBtn('repost', T('repost')), actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'), folderBtn(t));
+    else actions.append(actionBtn('reply', 'Comments'), actionBtn('repost', T('repost')), actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'), ...[folderBtn(t)].filter(Boolean));
     actions.append(hasMedia(t) ? actionBtn('download', 'Download media', 'download') : h('span', { className: 'xmc-act xmc-gap', 'aria-hidden': 'true' }, icon('download'))); // (an empty slot keeps the icons where they are on every card)
     actions.append(actionBtn('share', 'Copy link', 'link'));
     if (t.counts.views) actions.append(h('span', { className: 'xmc-views xmc-n', textContent: fmt(t.counts.views) + ' views' }));
@@ -4581,7 +4630,7 @@
       const nl = e.target.closest('a.xmc-nav');
       if (nl) { e.preventDefault(); navigate(nl.getAttribute('href'), t); }
     });
-    el.addEventListener('wheel', (e) => { if (e.target === el) e.preventDefault(); }, { passive: false }); // not onto the columns or X's page behind
+    el.addEventListener('wheel', (e) => { if (e.target === el && !el.classList.contains('xmc-explorable')) e.preventDefault(); }, { passive: false }); // not onto the columns or X's page behind (a view with more to explore scrolls itself, and stops at its end)
     // Shift and the wheel, anywhere on the panel (over the comments too), go through the posts: no reaching over to the arrow keys
     el.addEventListener('wheel', (e) => {
       if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -4616,6 +4665,10 @@
       nextBtn.hidden = !(walkTarget(1) || more);
     };
     postView = { t, el, panel, side, parent, syncNav, reels, back: (opts && opts.back) || null };
+    if (settings.exploreMore && !reels && !parent) {
+      const ex = exploreGrid(t, el);
+      if (ex) { el.classList.add('xmc-explorable'); el.append(ex); ex._lay(); const ro = new ResizeObserver(() => ex._lay()); ro.observe(ex); ex._ro = ro; }
+    }
     root.classList.toggle('xmc-reels', reels);
     if (settings.reelsFocus) { applyPanels(); positionTab(); } // (the menu folds and the right panel slides away as Reels comes up)
     if (reels && !parent) { // one rail on the post: up, the post's own buttons (the row that is under its words in the ordinary panel), down
@@ -4812,6 +4865,7 @@
     pagers.clear(); // no panel, no more comments to fetch for it (a visit under way for them stops at its next step)
     const el = postView.el;
     if (el._ro) el._ro.disconnect();
+    const ex = el.querySelector(':scope > .xmc-explore'); if (ex && ex._ro) ex._ro.disconnect();
     if (postView.panel && postView.panel._so) postView.panel._so.forEach((o) => o.disconnect());
     if (!instant) { if (postView.reels) { state.reelsOff = feedRoute(); state.reelsAsk = ''; } root.classList.remove('xmc-reels'); if (settings.reelsFocus) setTimeout(() => { applyPanels(); positionTab(); }, 0); } // (left Reels: the columns, until the page is left or the Reels button is pressed; the menu and the right panel come back)
     postView = null;
@@ -6439,8 +6493,8 @@
     state.shown = active;
     if (!active) { guard('nav restore', () => navRestore('columns not showing')); wasActive = false; }
     guard('library', () => { // (open from the address, /home#library, as a press in a new tab gives; closed when you go elsewhere)
-      if (libUi.el && (!active || libUi.route !== route)) closeLibrary();
-      if (active && location.hash === '#library' && !libUi.el && libUi.hashFor !== route) { libUi.hashFor = route; openLibrary(); }
+      if (libUi.el && (!active || !settings.folderButton || libUi.route !== route)) closeLibrary();
+      if (active && settings.folderButton && location.hash === '#library' && !libUi.el && libUi.hashFor !== route) { libUi.hashFor = route; openLibrary(); }
     });
     document.documentElement.classList.toggle('xmc-on', active);
     if (document.documentElement.classList.contains('xmc-veil')) { // decided: X's page is either hidden by the columns or meant to be seen

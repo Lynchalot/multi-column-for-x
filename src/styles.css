@@ -1053,3 +1053,12 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-psbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .xmc-psq { width: 200px; height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; font: inherit; font-size: 14px; }
 .xmc-psq[hidden] { display: none; }
+
+/* More to explore: the open post's view scrolls down past the post into a grid of more posts (Pinterest's close-up) */
+.xmc-view.xmc-explorable { display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.xmc-view.xmc-explorable > .xmc-vpanel { margin: max(0px, calc((100vh - 48px - 880px) / 2)) auto 0; height: min(880px, calc(100vh - 48px)); }
+.xmc-explore { width: min(1600px, 100%); margin: 36px auto 24px; cursor: default; }
+.xmc-explore-head { margin: 0 4px 16px; font-size: 20px; font-weight: 800; color: #fff; text-align: center; }
+.xmc-explore .xmc-pin-who { color: rgba(255, 255, 255, .78); }
+.xmc-explore .xmc-pin-words { color: #fff; }
+.xmc-explore .xmc-pin-words.only { color: var(--xmc-fg); background: var(--xmc-solid, var(--xmc-bg)); }
