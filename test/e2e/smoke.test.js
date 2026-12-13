@@ -833,7 +833,7 @@ browserTest('Reels: the first post opens at once and fills the page with no colu
     assert.notEqual(x.turn, 'none', 'and point up and down');
     // one rail on the post: up, its buttons, down; and the words' side has no row of buttons of its own
     const rail = await page.evaluate(() => { const r = document.querySelector('.xmc-vrail'); const post = document.querySelector('.xmc-vmwrap').getBoundingClientRect(), rr = r.getBoundingClientRect(); return { acts: [...r.querySelectorAll('[data-act]')].map((b) => b.dataset.act), navs: r.querySelectorAll('.xmc-vnav').length, inside: rr.right <= post.right && rr.left >= post.left, sideRow: document.querySelectorAll('.xmc-vside > .xmc-actions').length }; });
-    assert.deepEqual(rail, { acts: ['reply', 'repost', 'like', 'bookmark', 'download', 'share'], navs: 2, inside: true, sideRow: 0 }, JSON.stringify(rail));
+    assert.deepEqual(rail, { acts: ['reply', 'repost', 'like', 'bookmark', 'folder', 'download', 'share'], navs: 2, inside: true, sideRow: 0 }, JSON.stringify(rail));
     const likeId = await openPostId(page);
     await page.locator('.xmc-vrail [data-act="like"]').click(); // its buttons work from the rail
     await page.waitForFunction((id) => (window.__actions || []).includes('liked:' + id), likeId, { timeout: 15000 });
@@ -7200,6 +7200,119 @@ browserTest('the new X: a list whose first page is in the page’s text but neve
     await page.waitForFunction(() => document.querySelectorAll('.xmc-person').length >= 20, null, { timeout: 15000 }).catch(async () => assert.fail(await page.evaluate(() => document.querySelectorAll('.xmc-person').length + ' people; on=' + document.documentElement.classList.contains('xmc-on'))));
   });
 }, 60000);
+
+// bookmark folders: the id of the nth card's post (from its link)
+const cardPostId = (page, n) => page.evaluate((i) => { const c = [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[i]; const a = c && c.querySelector('a[href*="/status/"]'); return a ? /status\/(\d+)/.exec(a.getAttribute('href'))[1] : ''; }, n);
+const pressFolder = (page, n) => page.evaluate((i) => [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[i].querySelector('[data-act="folder"]').click(), n);
+
+browserTest('folders: the folder button on a post makes a folder from a name, puts the post in it (and in X’s bookmarks), and a second post goes in from the list', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 11, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const id0 = await cardPostId(page, 0), id1 = await cardPostId(page, 1);
+    assert.ok(id0 && id1 && id0 !== id1, 'two posts: ' + id0 + ' ' + id1);
+    await pressFolder(page, 0);
+    await page.waitForSelector('.xmc-fpick .xmc-fpq', { timeout: 5000 });
+    assert.match(await page.evaluate(() => document.querySelector('.xmc-fpick').textContent), /No folders yet/);
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.className), 'xmc-fpq', 'the name box has the focus');
+    await page.keyboard.type('Space pictures');
+    assert.match(await page.evaluate(() => document.querySelector('.xmc-fpnew').textContent), /New folder “Space pictures”/);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.xmc-fprow.on'), null, { timeout: 3000 });
+    await page.waitForFunction((id) => (window.__actions || []).includes('bm:' + id), id0, { timeout: 15000 }); // (bookmarked on X too)
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.xmc-fpick'), null, { timeout: 3000 });
+    const on0 = await page.evaluate(() => [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[0].querySelector('[data-act="folder"]').classList.contains('on'));
+    assert.equal(on0, true, 'the folder button shows the post is in a folder');
+    await pressFolder(page, 1);
+    await page.waitForSelector('.xmc-fpick .xmc-fprow', { timeout: 5000 });
+    const row = await page.evaluate(() => [...document.querySelectorAll('.xmc-fpick .xmc-fprow')].map((r) => r.textContent));
+    assert.deepEqual(row, ['Space pictures1'], 'the folder with its count');
+    await page.click('.xmc-fpick .xmc-fprow');
+    await page.waitForFunction(() => document.querySelector('.xmc-fpick .xmc-fprow.on'), null, { timeout: 3000 });
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('xmc.folders')));
+    assert.equal(saved.folders.length, 1);
+    assert.deepEqual(Object.keys(saved.posts).sort(), [id0, id1].sort());
+    assert.ok(saved.posts[id0].t.segs && !('el' in saved.posts[id0].t), 'a copy of the post is kept, without its card');
+    // pressed again: out of the folder (and X’s bookmark stays)
+    await page.click('.xmc-fpick .xmc-fprow');
+    await page.waitForFunction((id) => !JSON.parse(localStorage.getItem('xmc.folders')).posts[id], id1, { timeout: 3000 });
+  });
+}, 90000);
+
+browserTest('folders: on Bookmarks a row of folders; picking one shows its posts from their copies, at once; rename, delete and undo; an empty folder says so and never gives up', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 11, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const ids = [];
+    for (const n of [0, 1, 2]) {
+      ids.push(await cardPostId(page, n));
+      await pressFolder(page, n);
+      await page.waitForSelector('.xmc-fpick .xmc-fpq', { timeout: 5000 });
+      if (n === 0) { await page.keyboard.type('Moon'); await page.keyboard.press('Enter'); } else await page.click('.xmc-fpick .xmc-fprow');
+      await page.waitForFunction(() => document.querySelector('.xmc-fpick .xmc-fprow.on'), null, { timeout: 3000 });
+      await page.keyboard.press('Escape');
+    }
+    const texts = await page.evaluate((list) => list.map((id) => { const c = [...document.querySelectorAll('.xmc-card')].find((x) => x.querySelector('a[href*="/status/' + id + '"]')); return c.querySelector('.xmc-text').textContent; }), ids);
+    await page.goto(page.url().replace(/\/home\/?.*$/, '/i/bookmarks'));
+    await e.ready(page);
+    await page.waitForSelector('.xmc-bar4:not([hidden]) .xmc-folder', { timeout: 8000 });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xmc-bar4 button')].map((b) => b.textContent)), ['All bookmarks', 'Moon3', 'New folder']);
+    await page.click('.xmc-bar4 .xmc-folder >> nth=1');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length === 3, null, { timeout: 5000 }).catch(async () => assert.fail(await page.evaluate(() => document.querySelectorAll('.xmc-card').length + ' cards')));
+    const shown = await page.evaluate(() => [...document.querySelectorAll('.xmc-card .xmc-text')].map((x) => x.textContent));
+    const plain = (list) => list.map((x) => x.replace(/^\[\w+\] /, '')).sort(); // (the stand-in names the feed a post came from)
+    assert.deepEqual(plain(shown), plain(texts), 'the folder’s three posts');
+    // rename in place
+    await page.click('.xmc-bar4 button:text-is("Rename")');
+    await page.waitForSelector('.xmc-fname-in', { timeout: 3000 });
+    await page.keyboard.press('Control+a'); await page.keyboard.type('The Moon'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-bar4 .xmc-folder')].some((b) => b.textContent === 'The Moon3'), null, { timeout: 3000 })
+      .catch(async () => assert.fail('renamed? ' + await page.evaluate(() => document.querySelector('.xmc-bar4').innerHTML.slice(0, 600) + ' value=' + (document.querySelector('.xmc-fname-in') || {}).value + ' saved=' + localStorage.getItem('xmc.folders').slice(0, 80))));
+    // delete, undo
+    await page.click('.xmc-bar4 button:text-is("Delete folder")');
+    await page.waitForFunction(() => !document.querySelector('.xmc-bar4 .xmc-folder:nth-child(2)') && !JSON.parse(localStorage.getItem('xmc.folders')).folders.length, null, { timeout: 3000 });
+    await page.click('#xmc-toast .xmc-undo');
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-bar4 .xmc-folder')].some((b) => b.textContent === 'The Moon3'), null, { timeout: 3000 });
+    // a new, empty folder: says so, and the columns stay up
+    await page.click('.xmc-bar4 .xmc-fnew');
+    await page.waitForSelector('.xmc-fname-in', { timeout: 3000 });
+    await page.keyboard.type('Empty one'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Nothing in this folder yet/.test(document.querySelector('.xmc-status').textContent), null, { timeout: 5000 });
+    await page.waitForTimeout(12000);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-on')), true, 'still columns after ten seconds');
+    await page.click('.xmc-bar4 .xmc-folder >> nth=0');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length > 3, null, { timeout: 8000 }); // All bookmarks: X’s own list again
+  });
+}, 120000);
+
+browserTest('folders: a folder’s posts that X has not sent this visit are drawn from their kept copies; bookmarking a post offers “Add to folder” beside Undo', async (e) => {
+  const init = () => { if (localStorage.getItem('xmc.folders')) return; const s = { v: 1, folders: [{ id: 'fa', name: 'Kept', at: 1 }], posts: {} };
+    for (const id of ['111', '222']) s.posts[id] = { f: ['fa'], at: Number(id), t: { id, key: id, author: { handle: 'keeper', name: 'Keeper', avatar: '' }, segs: [{ t: 'text', v: 'kept copy ' + id }], media: [], counts: { like: 3 }, state: {}, url: '/keeper/status/' + id, created: Date.UTC(2026, 0, 1) } };
+    localStorage.setItem('xmc.folders', JSON.stringify(s)); };
+  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 11, hintSeen: true }, init });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('.xmc-bar4:not([hidden]) .xmc-folder >> nth=1', { timeout: 8000 });
+    await page.click('.xmc-bar4 .xmc-folder >> nth=1');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length === 2, null, { timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xmc-card .xmc-text')].map((x) => x.textContent)), ['kept copy 222', 'kept copy 111'], 'the last saved first');
+    await page.click('.xmc-bar4 .xmc-folder >> nth=0');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length > 2, null, { timeout: 8000 });
+    // a post not bookmarked yet, bookmarked from its card: the toast offers a folder
+    const card = await page.evaluate(() => { const c = [...document.querySelectorAll('.xmc-card')].find((x) => x.querySelector('[data-act="bookmark"]:not(.on)')); c.id = 'pick-me'; return !!c; });
+    assert.ok(card, 'a card that is not bookmarked');
+    await page.click('#pick-me [data-act="bookmark"]');
+    await page.waitForFunction(() => /Saved to bookmarks/.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 15000 });
+    await page.click('#xmc-toast .xmc-toast2');
+    await page.waitForSelector('.xmc-fpick .xmc-fprow', { timeout: 3000 });
+    await page.click('.xmc-fpick .xmc-fprow');
+    await page.waitForFunction(() => document.querySelector('#pick-me [data-act="folder"]').classList.contains('on'), null, { timeout: 3000 });
+  });
+}, 90000);
 
 browserTest('Search: once the Columns pill is pressed, a change of tab (Top / Latest) or a new search stays in columns; pressing it again goes back to X’s page for every search', async (e) => {
   const h = await e.open('/search?q=moon&src=typed_query', { width: 1700, height: 900, settings: { v: 10, hintSeen: true } });

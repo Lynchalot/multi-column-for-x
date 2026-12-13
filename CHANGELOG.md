@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.0
+- **Bookmark folders, free.** A new folder button on every post (next to Bookmark, on the picture's hover row and in the post panel) opens a small list of your folders: press one to put the post in it or take it out, or type a name and press Enter to make a new folder. The folder you used last is at the top. A post put in a folder is bookmarked on X too, if it wasn't already. The "Saved to bookmarks" message now has "Add to folder" beside Undo.
+- **Your folders on the Bookmarks page:** a row under the top bar with All bookmarks, each folder and how many posts it holds, and New folder. Picking a folder shows all its posts at once, newest saved first, with the same search and narrowing as the rest of Bookmarks. Rename and Delete folder are beside it (Delete can be undone from the message that follows).
+- Folders are kept by the extension in this browser, not on X, so no X Premium is needed. Each saved post keeps a copy of its words, author and pictures, so a folder opens straight away, even with posts X hasn't sent this visit.
+- Settings: "Folder button on posts" (on) hides the button and the row.
+
 ## 0.49.26
 - **Following, Followers and Verified Followers work on real X now** (0.49.25 only fixed them on the test copy). Two causes, both seen on real X: X has renamed these lists (`followingQuery`, `followersQuery`, `userFollowersQuery`, and Likes is now `likesQuery`), and the extension ignored the new names, gave up after ten seconds and showed X's own page. And Verified Followers comes inside the page in a way the extension's watcher never sees. When a page has shown nothing after three seconds, the extension now reads the page's text once more itself, the same as reloading it would.
 - **The colour theme now covers X's search header** (the search box and the Top / Latest / People bar) and other parts of X's middle column. X's new stylesheet comes from another address and can't be read, so the theme's repair pass now also repaints X's black in the middle column and behind headers that stay at the top.

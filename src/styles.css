@@ -110,6 +110,8 @@ html.xmc-acting :is(#layers, body > [data-base-ui-portal]) { opacity: 0 !importa
 .xmc-act[data-act=like]:hover { background: rgba(249, 24, 128, .12); }
 .xmc-act[data-act=like].on svg, .xmc-act[data-act=bookmark].on svg { fill: currentColor; }
 .xmc-act[data-act=bookmark].on { color: var(--xmc-accent); }
+.xmc-act[data-act=folder].on { color: var(--xmc-accent); }
+.xmc-act[data-act=folder].on svg { fill: currentColor; }
 .xmc-views { color: var(--xmc-muted); font-size: calc(13px * var(--xmc-ts, 1)); padding-right: 8px; }
 .xmc-nocounts .xmc-n { display: none; }
 
@@ -357,6 +359,26 @@ html.xmc-hideDiscoverMore :is([aria-label="Discover more"], [aria-label*="Discov
 .xmc-fchip .xmc-fname { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
 .xmc-fchip .xmc-fn { color: var(--xmc-muted); font-weight: 500; }
 .xmc-fstatus { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13.5px; color: var(--xmc-muted); }
+/* bookmark folders: the row on Bookmarks and the picker */
+.xmc-bar4 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 12px 10px; }
+.xmc-bar4[hidden] { display: none; }
+.xmc-bar .xmc-fchip.xmc-folder { padding: 4px 12px; }
+.xmc-fchip.xmc-folder svg, .xmc-fnew svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xmc-bar .xmc-fnew { display: inline-flex; align-items: center; gap: 5px; }
+.xmc-fname-in { width: 170px; box-sizing: border-box; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--xmc-accent); background: none; color: var(--xmc-fg); font: inherit; font-size: 13.5px; outline: none; }
+.xmc-menu.xmc-fpick { width: 260px; gap: 4px; }
+.xmc-fphead { font-weight: 800; font-size: 15px; padding: 6px 8px 4px; }
+.xmc-fpq { margin: 2px 4px 4px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--xmc-border); background: none; color: var(--xmc-fg); font: inherit; font-size: 14px; outline: none; }
+.xmc-fpq:focus { border-color: var(--xmc-accent); }
+.xmc-fplist { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.xmc-menu .xmc-fprow { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; }
+.xmc-fptick { width: 18px; height: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--xmc-border); border-radius: 5px; }
+.xmc-fprow.on .xmc-fptick { background: var(--xmc-accent); border-color: var(--xmc-accent); color: var(--xmc-on-accent, #fff); }
+.xmc-fpnew .xmc-fptick { border: 0; color: var(--xmc-accent); }
+.xmc-fptick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.xmc-fpname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xmc-fpn { color: var(--xmc-muted); font-weight: 500; font-size: 13px; }
+.xmc-fpempty { padding: 8px 10px; color: var(--xmc-muted); font-size: 13.5px; }
 .xmc-bar .xmc-fbtn { padding: 5px 12px; border: 1px solid var(--xmc-border); font-size: 13.5px; font-weight: 700; color: var(--xmc-accent); }
 .xmc-colbtn, .xmc-showbtn { display: inline-flex !important; align-items: center; gap: 6px; padding: 8px 12px !important; }
 .xmc-colbtn svg, .xmc-showbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -580,7 +602,7 @@ html.xmc-boot :is(header[role="banner"], [data-xmc-bar="nav"]), html.xmc-boot [d
 .xmc-hover .xmc-n { display: none; }
 .xmc-hover .xmc-act[data-act=like].on { color: var(--xmc-like, #f91880); }
 .xmc-hover .xmc-act[data-act=repost].on { color: var(--xmc-repost, #00ba7c); }
-.xmc-hover .xmc-act[data-act=bookmark].on, .xmc-hover .xmc-act[data-act=download].done { color: var(--xmc-accent); }
+.xmc-hover .xmc-act[data-act=bookmark].on, .xmc-hover .xmc-act[data-act=folder].on, .xmc-hover .xmc-act[data-act=download].done { color: var(--xmc-accent); }
 .xmc-media.sensitive .xmc-hover { display: none; }
 
 /* ---- a post, opened over the columns ---- */
@@ -708,7 +730,7 @@ html.xmc-themed .xmc-vimlegend :is(.kl-head, .kl-foot) { color: var(--xmc-muted)
 .xmc-text.big { font-size: calc(20px * var(--xmc-ts, 1)); line-height: 1.3; margin: 10px 0 12px; }
 .xmc-vside .xmc-text.big { font-size: calc(22px * var(--xmc-ts, 1)); }
 /* toast with Undo */
-#xmc-toast .xmc-undo { appearance: none; border: 0; background: none; color: #fff; font: inherit; font-weight: 800; margin-left: 16px; cursor: pointer; padding: 0; text-decoration: underline; }
+#xmc-toast :is(.xmc-undo, .xmc-toast2) { appearance: none; border: 0; background: none; color: #fff; font: inherit; font-weight: 800; margin-left: 16px; cursor: pointer; padding: 0; text-decoration: underline; }
 /* more from this account, in the post panel */
 .xmc-morefrom { margin: 10px 0 4px; padding-top: 10px; border-top: 1px solid var(--xmc-border); }
 .xmc-more-head { font-size: calc(14px * var(--xmc-ts, 1)); font-weight: 700; margin-bottom: 8px; color: var(--xmc-fg); }
