@@ -147,10 +147,10 @@ var XMCSite = (function () {
     const fg = th.fg, bg = th.bg;
     out.push('[data-xmc-fix="f"] { color: ' + fg + ' !important; }', '[data-xmc-fix="b"] { color: ' + bg + ' !important; }', '[data-xmc-fix="k"] { color: #000 !important; }', '[data-xmc-fix="w"] { color: #fff !important; }',
       '[data-xmc-ph]::placeholder { color: ' + th.muted + ' !important; opacity: 1 !important; }');
-    for (const slot of ['bg', 'card', 'card2', 'line', 'pill', 'pillHover']) { const to = table[slot] && P.themeRole(slot, th); if (to) out.push('[data-xmc-bgfix="' + slot + '"] { background-color: rgb(' + to.join(', ') + ') !important; }'); }
+    for (const slot of ['bg', 'card', 'card2', 'line', 'pill', 'pillHover']) { const to = table[slot] && P.themeRole(slot, th); if (to) out.push('[data-xmc-bgfix="' + slot + '"] { background-color: rgb(' + to.join(', ') + ') !important; }', '[data-xmc-bgfixb="' + slot + '"]::before { background-color: rgb(' + to.join(', ') + ') !important; }'); }
     return out;
   }
-  const clearFixes = () => { xCursor = 0; for (const el of document.querySelectorAll('[data-xmc-fix], [data-xmc-bgfix], [data-xmc-ph]')) { el.removeAttribute('data-xmc-fix'); el.removeAttribute('data-xmc-bgfix'); el.removeAttribute('data-xmc-ph'); } xFixed = { text: 0, bg: 0, ph: 0, samples: [] }; };
+  const clearFixes = () => { xCursor = 0; for (const el of document.querySelectorAll('[data-xmc-fix], [data-xmc-bgfix], [data-xmc-bgfixb], [data-xmc-ph]')) { el.removeAttribute('data-xmc-fix'); el.removeAttribute('data-xmc-bgfix'); el.removeAttribute('data-xmc-bgfixb'); el.removeAttribute('data-xmc-ph'); } xFixed = { text: 0, bg: 0, ph: 0, samples: [] }; };
   // Is this element on screen right now (not hidden, not see-through, not away from the window)?
   const shownNow = (el) => { try { return el.checkVisibility ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true }) : true; } catch { return true; } };
   // The first colour behind an element that is not see-through, or null where there is a picture
@@ -186,7 +186,9 @@ var XMCSite = (function () {
     let at = 0; // (how many of the elements in view, in order, have been passed: a pass that runs out of time carries on from there at the next, so a large page is all covered in a few passes)
     for (const root of roots) {
       if (!shownNow(root)) continue;
-      const bgAlso = root !== roots[roots.length - 1] && root.tagName !== 'MAIN'; // (backgrounds only in the sidebar, the menu and the layers: what X puts over the page; its main column is left to the stylesheet)
+      // (backgrounds in the sidebar, the menu, the layers and the main column; not the rest of the page. The main column used to be left to the copy of X's stylesheet, but the new X's
+      // comes from another address and cannot be read (seen 2026-12-13): its search header and search box stayed X's black)
+      const bgAlso = root !== roots[roots.length - 1];
       const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, { acceptNode(el) {
         if (/^(SCRIPT|STYLE|NOSCRIPT|SVG|PATH|IMG|VIDEO|CANVAS)$/i.test(el.tagName) || el.closest('#xmc-root')) return NodeFilter.FILTER_REJECT;
         const r = el.getBoundingClientRect();
@@ -205,6 +207,12 @@ var XMCSite = (function () {
           if (c && c.a >= 0.95 && !mine.has(c.r + ',' + c.g + ',' + c.b)) {
             const slot = P.xSlot(look, c);
             if (slot && table[slot] && ['bg', 'card', 'card2', 'line', 'pill', 'pillHover'].includes(slot) && el.getAttribute('data-xmc-bgfix') !== slot) { el.setAttribute('data-xmc-bgfix', slot); xFixed.bg++; note(el, 'background ' + c.r + ',' + c.g + ',' + c.b, slot); }
+          }
+          // a header that stays at the top as you scroll: the new X paints its backing in a layer before it (::before), which no mark can reach but one on the header
+          if (cs.position === 'sticky' || cs.position === 'fixed') {
+            const b = P.parseColour(getComputedStyle(el, '::before').backgroundColor);
+            const slot = b && b.a >= 0.5 && !mine.has(b.r + ',' + b.g + ',' + b.b) ? P.xSlot(look, b) : null;
+            if (slot && table[slot] && ['bg', 'card', 'card2', 'line'].includes(slot) && el.getAttribute('data-xmc-bgfixb') !== slot) { el.setAttribute('data-xmc-bgfixb', slot); xFixed.bg++; note(el, 'backing ' + b.r + ',' + b.g + ',' + b.b, slot); }
           }
         }
         const typed = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';

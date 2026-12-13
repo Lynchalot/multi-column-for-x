@@ -121,6 +121,8 @@ function makeApi(origin, pages, media, sensEvery) {
 
   // op = the GraphQL operation name, vars = its variables
   function respond(op, vars) {
+    // the new X's names for these (seen on real X 2026-12-13): followingQuery, followersQuery, userFollowersQuery, likesQuery
+    op = ({ followingQuery: 'Following', followersQuery: 'Followers', userFollowersQuery: 'Followers', likesQuery: 'Likes' })[op] || op;
     if (op === 'TweetDetail') return detail(vars.focalTweetId, vars.cursor);
     if (op === 'SidebarNoise') return { data: { sidebar: { items: [] } } }; // (one of the many small things X asks for that are not timelines)
     if (op === 'UserByScreenName') {

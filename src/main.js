@@ -6095,6 +6095,8 @@
     }
     const f = activeFeed();
     if (document.hidden) state.routeSince = Date.now(); // don't count time spent in a background tab
+    // nothing yet after 3 s: the first page may have come inside the page in a way the page hook missed (real X, 2026-12-13): it reads the page's text once
+    if (!(f && f.items.length) && !state.awaiting && Date.now() - state.routeSince > 3000 && state.rereadFor !== routeKey()) { state.rereadFor = routeKey(); window.postMessage({ source: 'xmc-reread' }, location.origin); }
     if (!(f && f.items.length) && !state.awaiting && !(settings.disableHome && where() === 'home') && Date.now() - state.routeSince > 10000) {
       // No timeline data arrived (X changed its format, or the feed really is empty): show the normal feed.
       console.warn('[xmc] no timeline data after 10s; showing the normal feed. Seen:', JSON.stringify(state.seenOps),

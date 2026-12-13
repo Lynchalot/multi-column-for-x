@@ -5,10 +5,11 @@ var XMCParse = (function () {
   'use strict';
 
   // X renames operations now and then, so match by family rather than an exact list
-  const FEED_OPS = /Timeline|^UserTweets|^UserMedia|^UserHighlights|^Likes$|^Bookmarks|^CommunityTweets|^ExplorePage|^SearchByRawQuery$/; // (SearchByRawQuery: the new X's search, seen 2026-12-13)
+  const FEED_OPS = /Timeline|^UserTweets|^UserMedia|^UserHighlights|^Likes$|^likesQuery$|^Bookmarks|^CommunityTweets|^ExplorePage|^SearchByRawQuery$/; // (SearchByRawQuery: the new X's search, seen 2026-12-13)
   const NOT_FEEDS = /Notification|Lists?Management|Trends|ExploreSidebar|Discover|Topics?|Spaces?|AudioSpace|Jobs|Pinned|Sidebar/;
   // People lists: Followers, Following, who a profile is followed by that you know, a List's members: the items are people, drawn as cards of their own
-  const PEOPLE_OPS = /^(Followers|Following|BlueVerifiedFollowers|FollowersYouKnow|ListMembers|ListSubscribers)$/;
+  // (the new X's names, seen 2026-12-13: followingQuery, followersQuery, userFollowersQuery; the rest by the same pattern)
+  const PEOPLE_OPS = /^(user)?(Followers|Following|BlueVerifiedFollowers|VerifiedFollowers|FollowersYouKnow|ListMembers|ListSubscribers)(Query)?$/i;
 
   const opOf = (url) => { const m = /\/graphql\/[^/]+\/([A-Za-z0-9_]+)/.exec(url); return m ? m[1] : null; };
   // The request's variables: in the address (GET) or in the JSON body (POST). known=false when neither shows

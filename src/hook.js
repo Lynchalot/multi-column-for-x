@@ -223,8 +223,7 @@
       for (const r of records) {
         const t = r.target && (r.target.nodeType === 3 ? r.target.parentNode : r.target);
         if (t && t.nodeName === 'SCRIPT') tryScript(t); // (more of its text)
-        for (const n of r.addedNodes) tryScript(n);
-        for (const n of r.removedNodes) tryScript(n);
+        for (const list of [r.addedNodes, r.removedNodes]) for (const n of list) { tryScript(n); if (n.nodeType === 1 && n.nodeName !== 'SCRIPT' && n.firstElementChild) for (const sc of n.getElementsByTagName('script')) tryScript(sc); } // (and ones inside a block put in whole)
       }
     };
     const streamWatch = new MutationObserver(onRecords);
@@ -232,6 +231,22 @@
     // only the page as it loads is streamed (moving about inside X asks by request): let go a few seconds after it has loaded, so X's own redrawing costs nothing
     window.addEventListener('load', () => setTimeout(() => { onRecords(streamWatch.takeRecords()); streamWatch.disconnect(); }, 5000), { once: true });
   } catch { /* never interfere with the page */ }
+
+  // The answers X's server put inside the page, read from the page's own text: the extension asks for this when a page that should have had one
+  // shows nothing after a few seconds (seen on real X, 2026-12-13: Verified Followers came inside the page but never as a script this watch saw).
+  // One plain request for the page you are on, as reloading it would make; once per address.
+  const reread = new Set();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'xmc-reread') return;
+    const where = window.location.pathname + window.location.search;
+    if (reread.has(where) || reread.size > 50) return;
+    reread.add(where);
+    try {
+      origFetch.call(window, where, { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : '')).then((text) => {
+        if (window.location.pathname + window.location.search === where && text) readStreamed(text);
+      }).catch(() => { /* offline: X's own page shows */ });
+    } catch { /* never interfere with the page */ }
+  });
 
   const origFetch = window.fetch;
   window.fetch = function (...args) {

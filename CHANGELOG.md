@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.49.26
+- **Following, Followers and Verified Followers work on real X now** (0.49.25 only fixed them on the test copy). Two causes, both seen on real X: X has renamed these lists (`followingQuery`, `followersQuery`, `userFollowersQuery`, and Likes is now `likesQuery`), and the extension ignored the new names, gave up after ten seconds and showed X's own page. And Verified Followers comes inside the page in a way the extension's watcher never sees. When a page has shown nothing after three seconds, the extension now reads the page's text once more itself, the same as reloading it would.
+- **The colour theme now covers X's search header** (the search box and the Top / Latest / People bar) and other parts of X's middle column. X's new stylesheet comes from another address and can't be read, so the theme's repair pass now also repaints X's black in the middle column and behind headers that stay at the top.
+- Tests: the new names (as a request and inside the page), a list that is in the page's text but never seen as a script, and a search header from a stylesheet the page cannot read. All three fail on 0.49.25.
+
 ## 0.49.25
 - **Following and Followers work on X's rebuilt site.** X now puts the first page of these lists inside the page itself instead of fetching it, and the extension did not recognise them there, so it sat on "Loading…". Same fix for a List's members and subscribers.
 - **Search stays in columns once you turn them on.** Switching between Top, Latest, People and Media, or starting a new search, changed the address and dropped back to X's own page. The choice now holds for search as a whole; pressing the pill again turns columns off for every search. Search still starts on X's own page, as asked.

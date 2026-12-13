@@ -6646,6 +6646,28 @@ browserTest('the theme on X’s own pages mends what the copy of X’s styleshee
   });
 }, 90000);
 
+browserTest('the theme on X’s own search page: the new X’s header (its backing layer and search box, from a stylesheet the page cannot read) takes the theme’s colour', async (e) => {
+  const h = await e.open('/user/status/90001/', { settings: { v: 11, hintSeen: true, theme: 'catppuccin-mocha' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await page.waitForFunction(() => window.__xmc && document.getElementById('xmc-xtheme-css'));
+    await page.evaluate(() => new Promise((ok) => {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = location.href.replace(/\/\/127\.0\.0\.1/, '//localhost').replace(/(:\d+).*$/, '$1/xcss/newx.css'); l.onload = ok; l.onerror = ok; document.head.append(l);
+      const main = document.querySelector('main') || document.getElementById('react-root').appendChild(document.createElement('main'));
+      main.style.cssText = 'position: fixed; top: 0; left: 320px; width: 600px; z-index: 5;'; // (in view: only what is on screen is looked at)
+      const hd = document.createElement('header'); hd.id = 'n-head'; hd.className = 'x-page-header-surface'; hd.setAttribute('data-page-header', '');
+      hd.innerHTML = '<div id="n-box" class="bg-primary" style="height:40px;width:300px">india</div><div role="tablist"><a role="tab">Top</a><a role="tab">Latest</a></div>';
+      main.prepend(hd);
+    }));
+    const css = await page.evaluate(() => [...document.styleSheets].some((s) => /newx\.css/.test(s.href || '') && (() => { try { return !s.cssRules; } catch { return true; } })()));
+    assert.ok(css, 'the stylesheet cannot be read by the page, as X’s own cannot');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('n-box')).backgroundColor !== 'rgb(0, 0, 0)' && getComputedStyle(document.getElementById('n-head'), '::before').backgroundColor !== 'rgb(0, 0, 0)', null, { timeout: 8000 })
+      .catch(async () => assert.fail('still X’s black: ' + await page.evaluate(() => getComputedStyle(document.getElementById('n-box')).backgroundColor + ' / ' + getComputedStyle(document.getElementById('n-head'), '::before').backgroundColor + ' ' + JSON.stringify(document.getElementById('n-box').getBoundingClientRect()) + ' ' + document.getElementById('n-head').parentElement.parentElement.id + ' marks=' + document.querySelectorAll('[data-xmc-bgfix],[data-xmc-bgfixb]').length)));
+    const g = await page.evaluate(() => [getComputedStyle(document.getElementById('n-box')).backgroundColor, getComputedStyle(document.getElementById('n-head'), '::before').backgroundColor]);
+    assert.deepEqual(g, ['rgb(30, 30, 46)', 'rgb(30, 30, 46)'], 'the theme’s page colour');
+  });
+}, 60000);
+
 browserTest('a colour theme on X’s own pages that leaves its text unreadable switches itself off, says so, and says which rules (and a page that reads fine is left alone)', async (e) => {
   const bad = await e.open('/user/status/90001/', { settings: { v: 11, hintSeen: true, theme: 'catppuccin-mocha' } });
   await checked(bad, async () => {
@@ -7159,6 +7181,25 @@ browserTest('the new X: Following and Followers that come inside the page (no re
     });
   }
 }, 90000);
+
+browserTest('the new X: Following, Followers and Likes under X’s new names (followingQuery, followersQuery, likesQuery) are shown, asked for or inside the page', async (e) => {
+  for (const url of ['/user1/following?newx=1&names=new', '/user1/followers?newx=1&names=new', '/user1/followers?newx=1&names=new&stream=1&keep=1', '/user1/likes?newx=1&names=new']) {
+    const h = await e.open(url, { width: 2000, height: 1000, settings: { v: 11, hintSeen: true } });
+    await checked(h, async () => {
+      const { page } = h;
+      const sel = url.includes('likes') ? '.xmc-card' : '.xmc-person';
+      await page.waitForFunction((s) => document.querySelectorAll(s).length >= 10, sel, { timeout: 15000 }).catch(async () => assert.fail(url + ': ' + await page.evaluate((s) => document.querySelectorAll(s).length + ' shown; on=' + document.documentElement.classList.contains('xmc-on'), sel)));
+    });
+  }
+}, 120000);
+
+browserTest('the new X: a list whose first page is in the page’s text but never seen as a script (Verified Followers on real X) is still read', async (e) => {
+  const h = await e.open('/user1/following?newx=1&stream=1&keep=1&hidden=1', { width: 2000, height: 1000, settings: { v: 11, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-person').length >= 20, null, { timeout: 15000 }).catch(async () => assert.fail(await page.evaluate(() => document.querySelectorAll('.xmc-person').length + ' people; on=' + document.documentElement.classList.contains('xmc-on'))));
+  });
+}, 60000);
 
 browserTest('Search: once the Columns pill is pressed, a change of tab (Top / Latest) or a new search stays in columns; pressing it again goes back to X’s page for every search', async (e) => {
   const h = await e.open('/search?q=moon&src=typed_query', { width: 1700, height: 900, settings: { v: 10, hintSeen: true } });

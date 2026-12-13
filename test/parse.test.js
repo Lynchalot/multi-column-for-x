@@ -350,4 +350,7 @@ test('the new X’s Following list (seen 2026-12-13: under user_result_by_screen
   const r = P.parseResponse(body, '/graphql/q/Following?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'nasa', count: 20 })), '');
   assert.deepEqual(r.items.map((p) => [p.author.handle, p.author.name, p.bio, p.followedBy, p.author.following]), [['person1', 'Person 1', 'Bio 1', false, true], ['person2', 'Person 2', 'Bio 2', true, true]]);
   assert.equal(r.bottomCursor, 'NEXT');
+  // X's new names for these lists (seen 2026-12-13) are read the same way; a list of suggested people is not
+  for (const op of ['followingQuery', 'followersQuery', 'userFollowersQuery', 'BlueVerifiedFollowers']) assert.equal((P.parseResponse(body, '/graphql/q/' + op + '?variables=%7B%7D', '') || { items: [] }).items.length, 2, op);
+  for (const op of ['whoToFollowListQuery', 'profileClusterFollowQuery']) assert.equal(P.parseResponse(body, '/graphql/q/' + op + '?variables=%7B%7D', ''), null, op);
 });

@@ -33,6 +33,9 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
   const handler = (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
+    // a stylesheet as the new X serves its own (seen 2026-12-13): from another address, so the page cannot read its rules. Its search header's backing layer
+    // (::before) and search box are X's black
+    if (u.pathname === '/xcss/newx.css') return send(200, 'text/css', '.x-page-header-surface { position: sticky; top: 0; } .x-page-header-surface::before { content: ""; position: absolute; inset: 0; z-index: -1; background-color: rgb(0, 0, 0); } .bg-primary { background-color: rgb(0, 0, 0); }');
     const gql = /^(?:\/i\/api)?\/graphql\/[^/]+\/(\w+)/.exec(u.pathname); // (the new X asks /graphql/ID/Op: ?newx=1)
     if (gql) {
       // (the new X sends Grok's translation with a post in another language: here every other Japanese post, i % 14 === 0, on /graphql/ only)
@@ -69,7 +72,8 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
       const handle = u.pathname.split('/').filter(Boolean)[0] || '';
       const sub = u.pathname.split('/').filter(Boolean)[1] || '';
       // (Following and Followers come the same way, seen on real X 2026-12-13; their variables are the account's number, not its handle)
-      const op = ({ following: 'Following', followers: 'Followers' })[sub] || 'UserOriginalsTimeline';
+      const newNames = u.searchParams.get('names') === 'new'; // (?names=new: X's new names for them, seen 2026-12-13)
+      const op = (newNames ? { following: 'followingQuery', followers: 'followersQuery' } : { following: 'Following', followers: 'Followers' })[sub] || 'UserOriginalsTimeline';
       const vars = op === 'UserOriginalsTimeline' ? { count: 20, cursor: null, screenName: handle } : { count: 20, userId: '5', includePromotedContent: false };
       const key = 'strm1' + JSON.stringify(vars), value = JSON.stringify(api.respond(op, vars));
       // the profile, in the new shape (seen 2026-12-13): a short answer first (no counts), then the whole one
@@ -82,12 +86,15 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
       const lit = (t) => JSON.stringify(t).replace(/<\//g, '<\\/');
       html = html.replace('<div id="layers"></div>', '<div id="layers"></div><script>window.$R=window.$R||{tsr:{next:(x)=>{window.__streamFirst=JSON.parse(x.result.value);}}};window.__streamFeed=' + JSON.stringify(op) + ';window.__streamVars=' + JSON.stringify(op === 'UserOriginalsTimeline' ? { screenName: handle } : { userId: '5' }) + ';</script>'
         + prof(short) + prof(whole)
-        + '<script>($R=>$R.tsr.next({kind:1,requestId:4,key:' + lit(key) + ',result:{kind:0,value:' + lit(value).replace(/^(.{2000})/s, '$1\u0000SPLIT\u0000') + '}}))(window.$R);document.currentScript.remove()</script>');
+        + (u.searchParams.get('hidden') === '1' ? '<script>window.__streamFirst=JSON.parse(atob(' + JSON.stringify(Buffer.from(value).toString('base64')) + '));</script><!--' : '') + '<script>($R=>$R.tsr.next({kind:1,requestId:4,key:' + lit(key) + ',result:{kind:0,value:' + lit(value).replace(/^(.{2000})/s, '$1\u0000SPLIT\u0000') + '}}))(window.$R);' + (u.searchParams.get('keep') === '1' ? '' : 'document.currentScript.remove()') + '</script>' + (u.searchParams.get('hidden') === '1' ? '-->' : '') + '<div id="after-stream"></div>');
+      // (?hidden=1: the answer is in the page's text but never runs as a script anyone can watch, as Verified Followers on real X, 2026-12-13)
+      // (?keep=1: as on real X, seen 2026-12-13, the script stays where it is while the page loads: nothing tells anyone its text is whole)
       // and the extension's own scripts start late, as a browser's "document idle" does on real X: after X has made a handful of other requests
       const srcs = [...html.matchAll(/<script src="(\/ext\/src\/(?!hook)[^"]+)"><\/script>/g)].map((m) => m[1]);
       html = html.replace(/<script src="\/ext\/src\/(?!hook)[^"]+"><\/script>/g, '');
       html = html.replace('</body>', '<script>(async()=>{ for(let i=0;i<8;i++) await fetch((window.__gql||"/graphql/")+"n"+i+"/SidebarNoise",{method:"POST",body:"{}"}); for(const s of ' + JSON.stringify(srcs) + '){ await new Promise((ok)=>{ const e=document.createElement("script"); e.src=s; e.onload=ok; e.onerror=ok; document.body.append(e); }); } })();</script></body>');
     }
+    if (html && u.searchParams.get('names') === 'new') html = html.replace('<div id="layers"></div>', '<div id="layers"></div><script>window.__newNames={Following:"followingQuery",Followers:"followersQuery",Likes:"likesQuery"};</script>');
     if (html && bare) html = html.replace(/<script src="\/ext\/src\/[^"]+"><\/script>/g, '').replace('<link rel="stylesheet" href="/ext/src/styles.css">', '');
     if (html && cspHeader) res.setHeader('Content-Security-Policy', cspHeader);
     if (html && html.includes('\u0000SPLIT\u0000')) { // (?stream=1: the page comes in two pieces, the break inside the big script, as a network delivers it)

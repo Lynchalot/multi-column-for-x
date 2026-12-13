@@ -52,7 +52,7 @@ function timelinePage(cfg) {
   const body = `<div style="margin-left:480px;width:600px"><div data-testid="primaryColumn">${cfg.header || ''}<div role="tablist">${tabs}</div><div id="list" style="position:relative"></div></div></div>`;
   const script = `<script>
 const CFG = ${JSON.stringify(cfg)};
-const H=320; let items=[], feed=window.__streamFeed||CFG.tabs[CFG.selected].feed, cursor=null, loading=false, done=false, errored=false; const list=document.getElementById('list');
+const H=320; let items=[], feed=window.__streamFeed||((window.__newNames||{})[CFG.tabs[CFG.selected].feed])||CFG.tabs[CFG.selected].feed, cursor=null, loading=false, done=false, errored=false; const list=document.getElementById('list');
 // what X does when a timeline request fails: it stops asking, and says so with a button (as far as anyone here remembers; a person presses it)
 function showError(){ if(document.getElementById('xerr')) return; const c=document.createElement('div'); c.id='xerr'; c.setAttribute('data-testid','cellInnerDiv'); c.style.cssText='position:relative;width:100%'; c.innerHTML='<div>Something went wrong. Try reloading.</div><div role="button" tabindex="0"><span>Retry</span></div>'; list.parentNode.append(c); c.lastChild.onclick=()=>{ window.__retries=(window.__retries||0)+1; c.remove(); errored=false; load(false); }; }
 window.__actions=[]; const state={liked:new Set(),bm:new Set()};
