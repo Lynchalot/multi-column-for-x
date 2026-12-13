@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.52.0
+- **Library, a page of its own.** A new "Library" entry in X's left menu opens your boards, Pinterest-style: a cover of each board's pictures, its name and count. Open a board to see its posts in columns; search, rename, delete (with Undo), or open a post. Esc or × closes it. "All saves" holds everything you saved, and "Your bookmarks" / "Your likes" hold the copies kept when you visit those pages.
+- **Save, the Pinterest way.** Point at a post and a red Save pill shows on its picture (or the corner of the card): press it to put the post on a board, or type a name to make a new one. This no longer touches X's bookmarks at all.
+- The board row, "Collect all" and "Add to folder" are gone from X's Bookmarks page; backup and restore are in the Library's "…" menu.
+- **Bookmarks and Likes on X's new History page** (`/i/history`, `/i/history/likes`) are columns again, with the gallery switch.
+- **Photos on a profile work again.** X's new photo grid sends posts without the details the extension expected, which made it fall back to X's own page. Dates are now worked out from the post's id.
+- **The gallery is the default** on Media tabs (switch to Columns any time).
+- Bookmarks and likes seen are written to the Library sooner, and when you leave the page, so nothing is lost by moving on quickly.
+
 ## 0.51.0
 - **Library.** Every bookmark and like the extension sees is now kept in this browser, with a copy of the post. The new Library chip on Bookmarks (and on your Likes) shows all of them at once, newest first, so the search box and the Pictures / Video / Links and account chips look through everything kept, not just what X has loaded. "Collect all" reads your whole list from X a page at a time to fill it (Stop ends it early).
 - **Backup.** The "…" at the end of the folder row downloads your folders and library as one file, and can restore one (it only adds; nothing here is removed).

@@ -354,3 +354,20 @@ test('the new X’s Following list (seen 2026-12-13: under user_result_by_screen
   for (const op of ['followingQuery', 'followersQuery', 'userFollowersQuery', 'BlueVerifiedFollowers']) assert.equal((P.parseResponse(body, '/graphql/q/' + op + '?variables=%7B%7D', '') || { items: [] }).items.length, 2, op);
   for (const op of ['whoToFollowListQuery', 'profileClusterFollowQuery']) assert.equal(P.parseResponse(body, '/graphql/q/' + op + '?variables=%7B%7D', ''), null, op);
 });
+
+test('the new X’s photo grid (seen 2026-12-13): slim posts with no date, no avatar, pictures with no place in the words, quotes that are only ids', () => {
+  const user = { __typename: 'User', core: { name: 'Derek', screen_name: 'dw' }, id: 'x', relationship_perspectives: { following: true }, rest_id: '250259063' };
+  const tw = (id, quote) => ({ __typename: 'Tweet', core: { user_results: { result: user } }, counts: { favorite_count: 5, quote_count: 0, reply_count: 1, retweet_count: 2 }, details: { full_text: 'hello' }, id: 'T' + id, legacy: {},
+    media_entities2: [{ id_str: '9' + id, media_url_https: 'https://pbs.twimg.com/media/G' + id + '.jpg', original_info: { height: 800, width: 600 }, type: 'photo' }],
+    ...(quote ? { quoted_tweet_results: { rest_id: '77', result: { __typename: 'Tweet', core: { user_results: { result: { __typename: 'User', id: 'u', rest_id: '5' } } }, id: 'q', rest_id: '77' } } } : {}),
+    rest_id: id, views: { count: '1200' } });
+  const ids = ['2132047175500611937', '2132047175500611938'];
+  const body = { data: { user_result_by_screen_name: { result: { __typename: 'User', profile_user_photo_timeline: { timeline: { instructions: [{ __typename: 'TimelineClearCache' },
+    { __typename: 'TimelineAddEntries', entries: [{ entry_id: 'profile-photo-grid-0', sort_index: '1', content: { __typename: 'TimelineTimelineModule', display_type: 'Grid', items: ids.map((id, i) => ({ entry_id: 'profile-photo-grid-0-tweet-' + id, item: { content: { __typename: 'TimelineTweet', tweet_results: { rest_id: id, result: tw(id, i === 1) } } } })) } }] }] } } } } } };
+  const r = P.parseResponse(body, 'https://api.x.com/graphql/abc/UserPhotoTimeline?variables=' + encodeURIComponent('{"userId":"250259063","count":20}'));
+  assert.deepEqual(r.items.map((t) => t.id), ids);
+  assert.equal(r.items[0].media[0].thumb, 'https://pbs.twimg.com/media/G' + ids[0] + '.jpg');
+  assert.equal(new Date(r.items[0].createdAt).toISOString(), '2026-12-13T09:37:12.817Z', 'the time, from the id');
+  assert.equal(r.items[1].quoted, null, 'a quote that is only ids is no quote');
+  assert.equal(r.items[0].segs.map((s) => s.v).join(''), 'hello');
+});

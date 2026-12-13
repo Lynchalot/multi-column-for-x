@@ -159,13 +159,14 @@ var XMCParse = (function () {
     const start = range ? range[0] : 0;
     const end = range ? Math.min(range[1], chars.length) : chars.length;
     const reps = [];
-    for (const u of ents.urls || []) {
+    const at = (x) => !!x && Array.isArray(x.indices) && x.indices.length >= 2; // (a profile's photo grid lists pictures with no place in the words: seen 2026-12-13)
+    for (const u of (ents.urls || []).filter(at)) {
       const expanded = safeUrl(u.expanded_url) || safeUrl(u.url);
       reps.push({ s: u.indices[0], e: u.indices[1], seg: !expanded || dropUrl(expanded) ? null : { t: 'url', href: expanded, label: u.display_url || expanded } });
     }
-    for (const m of ents.user_mentions || []) reps.push({ s: m.indices[0], e: m.indices[1], seg: { t: 'mention', handle: m.screen_name } });
-    for (const h of ents.hashtags || []) reps.push({ s: h.indices[0], e: h.indices[1], seg: { t: 'tag', tag: h.text } });
-    for (const m of ents.media || []) reps.push({ s: m.indices[0], e: m.indices[1], seg: null });
+    for (const m of (ents.user_mentions || []).filter(at)) reps.push({ s: m.indices[0], e: m.indices[1], seg: { t: 'mention', handle: m.screen_name } });
+    for (const h of (ents.hashtags || []).filter(at)) reps.push({ s: h.indices[0], e: h.indices[1], seg: { t: 'tag', tag: h.text } });
+    for (const m of (ents.media || []).filter(at)) reps.push({ s: m.indices[0], e: m.indices[1], seg: null });
     reps.sort((a, b) => a.s - b.s);
     const out = [];
     let buf = '', i = start;
@@ -263,6 +264,8 @@ var XMCParse = (function () {
     const g = r.grok_translated_post_with_availability, d = g && g.is_available && g.data;
     return d && typeof d.translation === 'string' && d.translation.trim() ? { text: d.translation, from: String(d.source_language || '') } : null;
   }
+  // when a post was made, from its id (X's ids since 2010 carry the time in their top bits): for a list that sends no date (the photo grid)
+  const idTime = (id) => { try { const n = BigInt(String(id)); return n > 4194304n ? Number((n >> 22n) + 1288834974657n) : 0; } catch { return 0; } };
   function readTweet(result, depth) {
     depth = depth || 0;
     const r = unwrap(result);
@@ -288,7 +291,8 @@ var XMCParse = (function () {
     let quoted = null;
     const qRaw = legacy.quoted_status_result ? legacy.quoted_status_result.result : (r.quoted_status_result && r.quoted_status_result.result);
     const qid = legacy.quoted_status_id_str || (unwrap(qRaw) && unwrap(qRaw).rest_id);
-    if (qRaw && depth < 2) quoted = normalizeTweet(qRaw, depth + 1) || { unavailable: true };
+    const qr = qRaw && unwrap(qRaw), stub = !!qr && qr.__typename === 'Tweet' && !qr.legacy && !qr.details; // (the photo grid's quotes are only ids: nothing to show, but nothing is missing either)
+    if (qRaw && depth < 2 && !stub) quoted = normalizeTweet(qRaw, depth + 1) || { unavailable: true };
 
     const note = r.note_tweet && r.note_tweet.note_tweet_results && r.note_tweet.note_tweet_results.result;
     const text = note ? note.text : (legacy.full_text !== undefined ? legacy.full_text : legacy.text);
@@ -304,7 +308,7 @@ var XMCParse = (function () {
       author,
       segs,
       long: !!note,
-      createdAt: parseDate(legacy.created_at),
+      createdAt: parseDate(legacy.created_at) || idTime(id),
       counts: {
         reply: legacy.reply_count || 0,
         repost: (legacy.retweet_count || 0) + (legacy.quote_count || 0),

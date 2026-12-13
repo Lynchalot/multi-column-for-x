@@ -121,7 +121,7 @@ var XMCSettings = (function () {
         { key: 'reelsQuiet', type: 'bool', def: true, label: 'Reels: hide the buttons over the post when the mouse and keys are still' },
         { key: 'doubleLike', type: 'bool', def: true, label: 'Reels: double-click a picture or video to like it' },
         { key: 'reelsProfiles', type: 'bool', def: true, label: 'Reels on profile, Bookmarks and Search pages (a Reels button in the top bar), and \u201cOpen in Reels from here\u201d in a post\u2019s menu everywhere' },
-        { key: 'folderButton', type: 'bool', def: true, label: 'Folder button on posts (save to your own folders, shown on Bookmarks)' },
+        { key: 'folderButton', type: 'bool', def: true, label: 'Library (Save on posts, and boards in the left menu)' },
         { key: 'findBar', type: 'bool', def: true, label: 'Search and narrowing on Likes, Bookmarks and lists of people (a row under the top bar)' },
         { key: 'prefetchNext', type: 'bool', def: true, label: 'Get the next post ready while a post is open' },
         { key: 'openIn', type: 'select', def: 'view', label: 'Open posts and profiles', options: [['view', 'Posts in a panel over the columns, profiles in a new tab'], ['newtab', 'In a new tab (you keep your place here)'], ['sametab', 'In this tab']] },
@@ -153,7 +153,7 @@ var XMCSettings = (function () {
         { key: 'theme', type: 'select', def: 'x', label: 'Colour theme', native: true, options: [['x', 'X (as it is)']].concat(THEMES.map((t) => [t.id, t.name])) },
         { key: 'themeNative', type: 'bool', def: true, label: 'Use the theme on X\u2019s own pages', native: true },
         { key: 'savedGallery', type: 'bool', def: false, label: 'Bookmarks, Likes and folders as a gallery', hidden: true }, // (the Columns / Gallery switch in the bar on those pages)
-        { key: 'mediaGallery', type: 'bool', def: false, label: 'A profile\u2019s Media tab as a gallery' },
+        { key: 'mediaGallery', type: 'bool', def: true, label: 'A profile\u2019s Media tab as a gallery' },
         { key: 'cardStyle', type: 'select', def: 'raised', label: 'Card background', options: [['raised', 'Slightly lighter (or darker) than the page'], ['flat', 'None']] },
         { key: 'customCss', type: 'textarea', def: '', label: 'Custom CSS', native: true },
       ],
@@ -224,8 +224,8 @@ var XMCSettings = (function () {
 
   // Bump when a default changes: values saved by older versions for those keys were never a choice
   // (older versions saved everything), so they're dropped rather than allowed to pin the old default.
-  const VERSION = 11;
-  const DEFAULT_CHANGED_IN = { 2: ['hideDmDrawer'], 6: ['hideDmDrawer', 'hideGrokDrawer'], 7: ['hideDmDrawer', 'hideGrokDrawer'], 8: ['hideDmDrawer', 'hideGrokDrawer'], 9: ['openIn'], 10: ['branding'], 11: ['collapseReposts'] };
+  const VERSION = 12;
+  const DEFAULT_CHANGED_IN = { 2: ['hideDmDrawer'], 6: ['hideDmDrawer', 'hideGrokDrawer'], 7: ['hideDmDrawer', 'hideGrokDrawer'], 8: ['hideDmDrawer', 'hideGrokDrawer'], 9: ['openIn'], 10: ['branding'], 11: ['collapseReposts'], 12: ['mediaGallery'] };
   // the old default of a setting, as older versions saved it: dropped (it was never a choice) so the new default applies
   const OLD_DEFAULTS = { 3: { dlPattern: 'X/{account}/{tweetId}-{serial}' }, 4: { dlFolder: '' }, 5: { minColWidth: 440 } };
 

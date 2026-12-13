@@ -3506,7 +3506,7 @@ browserTest('with Bookmarks, Likes and Lists added, X rebuilding its menu while 
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-rail') && !document.documentElement.classList.contains('xmc-panelanim') && document.querySelectorAll('[data-xmc-nav]').length === 3, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-rail') && !document.documentElement.classList.contains('xmc-panelanim') && document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3, null, { timeout: 8000 });
     await page.waitForTimeout(600);
     await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 3500)); await route.continue().catch(() => {}); });
     await page.evaluate(() => { const card = [...document.querySelectorAll('.xmc-card')].find((c) => c.querySelector('[data-act="reply"]')); card.querySelector('[data-act="reply"]').click(); });
@@ -3516,7 +3516,7 @@ browserTest('with Bookmarks, Likes and Lists added, X rebuilding its menu while 
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => {
       const top = (el) => (el ? Math.round(el.getBoundingClientRect().top) : null), copy = document.getElementById('xmc-navfreeze'), real = document.querySelector('header[role="banner"]');
-      return { entries: real.querySelectorAll('[data-xmc-nav]').length, realPost: top(real.querySelector('[data-testid="SideNav_NewTweet_Button"]')), copyPost: top(copy.querySelector('[data-xmc-tid="SideNav_NewTweet_Button"]')), pill: top(document.getElementById('xmc-pill')) };
+      return { entries: real.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length, realPost: top(real.querySelector('[data-testid="SideNav_NewTweet_Button"]')), copyPost: top(copy.querySelector('[data-xmc-tid="SideNav_NewTweet_Button"]')), pill: top(document.getElementById('xmc-pill')) };
     });
     assert.equal(r.entries, 3, 'the entries are in the new menu already: ' + JSON.stringify(r));
     assert.equal(r.realPost, r.copyPost, 'the real Post button is where the copy’s is: ' + JSON.stringify(r));
@@ -3555,7 +3555,7 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForFunction(() => document.querySelectorAll('header[role="banner"] [data-xmc-nav]').length === 3 && document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('header[role="banner"] [data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3 && document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined, null, { timeout: 8000 });
     await page.waitForTimeout(800);
     await page.evaluate(() => {
       window.__fr = []; window.__rec = true;
@@ -3565,7 +3565,7 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
         window.__fr.push({
           nav: !!hd && hd.dataset.xmcStyle !== undefined && getComputedStyle(hd).visibility !== 'hidden',
           side: !!sd && sd.dataset.xmcStyle !== undefined && getComputedStyle(sd).visibility !== 'hidden',
-          entries: hd ? hd.querySelectorAll('[data-xmc-nav]').length : 0,
+          entries: hd ? hd.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length : 0,
           pillBelow: !!(post && pill && pill.getBoundingClientRect().top > post.getBoundingClientRect().top),
         });
         if (window.__rec) requestAnimationFrame(snap);
@@ -3574,7 +3574,7 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
     });
     // X's menu and sidebar built again, without our entries and without our button
     const rebuild = (how) => page.evaluate((how) => {
-      const fresh = (el) => { const n = el.cloneNode(true); n.removeAttribute('data-xmc-style'); n.setAttribute('style', el.dataset.xmcStyle || ''); for (const x of n.querySelectorAll('[data-xmc-nav], #xmc-pill')) x.remove(); return n; };
+      const fresh = (el) => { const n = el.cloneNode(true); n.removeAttribute('data-xmc-style'); n.setAttribute('style', el.dataset.xmcStyle || ''); for (const x of n.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton]), #xmc-pill')) x.remove(); return n; };
       const hd = document.querySelector('header[role="banner"]'), sd = document.querySelector('[data-testid="sidebarColumn"]');
       if (how === 'in place') { hd.replaceWith(fresh(hd)); sd.replaceWith(fresh(sd)); return; }
       // a whole branch: X draws a new box under #react-root with a new menu and sidebar in it, and the old parents leave the page too
@@ -3602,7 +3602,7 @@ browserTest('X building its menu or sidebar again is never drawn unpinned, blank
     for (let i = 0; i < 4; i++) { await rebuild('whole branch'); await page.waitForTimeout(450); }
     check(await frames(), 'with a whole branch', 3);
     await page.evaluate(() => { window.__rec = false; });
-    const end = await page.evaluate(() => ({ entries: document.querySelectorAll('header[role="banner"] [data-xmc-nav]').length, pinned: document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined, side: document.querySelector('[data-testid="sidebarColumn"]').dataset.xmcStyle !== undefined }));
+    const end = await page.evaluate(() => ({ entries: document.querySelectorAll('header[role="banner"] [data-xmc-nav]:not([data-xmc-nav=folderButton])').length, pinned: document.querySelector('header[role="banner"]').dataset.xmcStyle !== undefined, side: document.querySelector('[data-testid="sidebarColumn"]').dataset.xmcStyle !== undefined }));
     assert.deepEqual(end, { entries: 3, pinned: true, side: true });
     const rebuilt = await page.evaluate(() => JSON.parse(window.__xmc.diagnostics()).trace.filter((x) => x[1] === 'rebuilt').length);
     assert.ok(rebuilt >= 8, 'each menu and sidebar X built again has its rebuilt line: ' + rebuilt);
@@ -3728,18 +3728,18 @@ browserTest('Bookmarks, Likes and Lists made while X shows its menu as icons alo
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    const words = () => page.evaluate(() => [...document.querySelectorAll('header [data-xmc-nav]')].map((a) => a.textContent.trim()));
-    await page.waitForFunction(() => document.querySelectorAll('header [data-xmc-nav]').length === 3, null, { timeout: 8000 });
+    const words = () => page.evaluate(() => [...document.querySelectorAll('header [data-xmc-nav]:not([data-xmc-nav=folderButton])')].map((a) => a.textContent.trim()));
+    await page.waitForFunction(() => document.querySelectorAll('header [data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3, null, { timeout: 8000 });
     assert.deepEqual(await words(), ['Bookmarks', 'Likes', 'Lists']);
     // X's compact layout: its links lose their names (as they do in a narrow window); the entries of ours are made again, without
     await page.evaluate(() => {
       window.__zzLabels = [];
       for (const a of document.querySelectorAll('header nav a[href]:not([data-xmc-nav])')) for (const l of a.querySelectorAll('div[dir="ltr"]')) { window.__zzLabels.push([l.parentElement, l, l.nextSibling]); l.remove(); }
     });
-    await page.waitForFunction(() => { const x = [...document.querySelectorAll('header [data-xmc-nav]')]; return x.length === 3 && x.every((a) => !a.textContent.trim()); }, null, { timeout: 8000 });
+    await page.waitForFunction(() => { const x = [...document.querySelectorAll('header [data-xmc-nav]:not([data-xmc-nav=folderButton])')]; return x.length === 3 && x.every((a) => !a.textContent.trim()); }, null, { timeout: 8000 });
     // and X comes back with room: its names return, and so must theirs
     await page.evaluate(() => { for (const [parent, l, next] of window.__zzLabels) parent.insertBefore(l, next && next.parentNode === parent ? next : null); });
-    await page.waitForFunction(() => { const x = [...document.querySelectorAll('header [data-xmc-nav]')].map((a) => a.textContent.trim()); return x.join() === 'Bookmarks,Likes,Lists'; }, null, { timeout: 8000 });
+    await page.waitForFunction(() => { const x = [...document.querySelectorAll('header [data-xmc-nav]:not([data-xmc-nav=folderButton])')].map((a) => a.textContent.trim()); return x.join() === 'Bookmarks,Likes,Lists'; }, null, { timeout: 8000 });
     assert.deepEqual(await words(), ['Bookmarks', 'Likes', 'Lists']);
   });
 }, 90000);
@@ -4367,7 +4367,7 @@ browserTest('a video: pressing on its preview turns the sound on, and the speake
     await vid.hover();
     await page.waitForFunction(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); return !v.paused && v.muted; }, null, { timeout: 8000 });
     assert.equal(await page.evaluate(() => document.querySelector('.xmc-card video:not([data-gif])').controls), false, 'no native controls while it only previews');
-    await vid.click({ position: { x: 20, y: 20 } });
+    await vid.click({ position: { x: 20, y: 60 } });
     await page.waitForFunction(() => document.querySelector('.xmc-card video:not([data-gif])').controls === true, null, { timeout: 3000 }); // and they are back after the press
     // the player's own controls may read that press as "pause": it is undone
     await page.evaluate(() => document.querySelector('.xmc-card video:not([data-gif])').pause());
@@ -4561,14 +4561,15 @@ browserTest('Bookmarks, Likes and Lists can be added to X\'s left menu (under Hi
   await checked(none, async () => {
     await e.ready(none.page);
     await none.page.waitForTimeout(800);
-    assert.equal(await none.page.locator('[data-xmc-nav]').count(), 0, 'nothing added by default');
+    assert.equal(await none.page.locator('[data-xmc-nav]:not([data-xmc-nav=folderButton])').count(), 0, 'nothing added by default');
+    assert.deepEqual(await none.page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]')].map((a) => a.dataset.xmcNav)), ['folderButton'], 'only the Library, by default');
   });
   const h = await e.open('/home/', { settings: { v: 9, navBookmarks: true, navLikes: true, navLists: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]').length === 3, null, { timeout: 8000 });
-    const got = await page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]')].map((a) => [a.getAttribute('href'), a.textContent.trim()]));
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3, null, { timeout: 8000 });
+    const got = await page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])')].map((a) => [a.getAttribute('href'), a.textContent.trim()]));
     assert.deepEqual(got, [['/i/bookmarks', 'Bookmarks'], ['/user1/likes', 'Likes'], ['/user1/lists', 'Lists']]);
     // pointing at one of them draws the same pill as X's own entries (X draws that from script, which a copy does not get)
     await page.locator('[data-xmc-nav="navLikes"]').hover();
@@ -4576,12 +4577,12 @@ browserTest('Bookmarks, Likes and Lists can be added to X\'s left menu (under Hi
     const order = await page.evaluate(() => [...document.querySelectorAll('header nav a')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.getAttribute('href')));
     assert.ok(order.indexOf('/i/bookmarks') < order.indexOf('/user1/likes') && order.indexOf('/user1/likes') < order.indexOf('/user1/lists'), order.join(' '));
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('header nav a')].filter((a) => !a.dataset.xmcNav && /History/.test(a.textContent) && getComputedStyle(a).display !== 'none').length), 0, 'X\'s History is hidden: Bookmarks and Likes are in its place');
-    assert.equal(await page.evaluate(() => { const v = [...document.querySelectorAll('header nav a')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.textContent.trim()); return v.indexOf('Explore') + 1 === v.indexOf('Bookmarks') || v.indexOf('Grok') + 1 === v.indexOf('Bookmarks'); }), true, 'in History\'s old place');
-    assert.equal(await page.locator('[data-xmc-nav]').count(), 3, 'no duplicates after a few passes');
+    assert.equal(await page.evaluate(() => { const v = [...document.querySelectorAll('header nav a')].filter((a) => getComputedStyle(a).display !== 'none').map((a) => a.textContent.trim()); const b = v.indexOf('Bookmarks') - (v[v.indexOf('Bookmarks') - 1] === 'Library' ? 1 : 0); return v.indexOf('Explore') + 1 === b || v.indexOf('Grok') + 1 === b; }), true, 'in History\'s old place (after the Library)');
+    assert.equal(await page.locator('[data-xmc-nav]:not([data-xmc-nav=folderButton])').count(), 3, 'no duplicates after a few passes');
     await page.evaluate(() => { window.__xmc.settings.navLikes = false; });
     await page.waitForFunction(() => [...document.querySelectorAll('header nav a')].some((a) => !a.dataset.xmcNav && /History/.test(a.textContent) && getComputedStyle(a).display !== 'none'), null, { timeout: 8000 }); // Likes off: History is back
     await page.evaluate(() => { window.__xmc.settings.navLikes = true; });
-    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]').length === 3 && ![...document.querySelectorAll('header nav a')].some((a) => !a.dataset.xmcNav && /History/.test(a.textContent) && getComputedStyle(a).display !== 'none'), null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3 && ![...document.querySelectorAll('header nav a')].some((a) => !a.dataset.xmcNav && /History/.test(a.textContent) && getComputedStyle(a).display !== 'none'), null, { timeout: 8000 });
     const req = page.waitForRequest((r) => /\/user1\/likes$/.test(r.url()), { timeout: 8000 });
     await page.locator('[data-xmc-nav="navLikes"]').click();
     await req;
@@ -4593,7 +4594,7 @@ browserTest('with only Bookmarks added (not Likes), X\'s History stays', async (
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]').length === 1, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 1, null, { timeout: 8000 });
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('header nav a')].filter((a) => !a.dataset.xmcNav && /History/.test(a.textContent) && getComputedStyle(a).display !== 'none').length), 1);
   });
 });
@@ -4794,7 +4795,7 @@ browserTest('pointing at a video plays a muted preview, moving away stops it, pr
     // pressing on a previewing video keeps it playing and gives it the sound you last chose
     await vid.hover();
     await page.waitForFunction(() => !document.querySelector('.xmc-card video:not([data-gif])').paused, null, { timeout: 8000 });
-    await vid.click({ position: { x: 20, y: 20 } });
+    await vid.click({ position: { x: 20, y: 60 } });
     assert.equal(await page.evaluate(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); return { playing: !v.paused, preview: v.dataset.preview || '' }; }).then((x) => JSON.stringify(x)), JSON.stringify({ playing: true, preview: '' }));
   });
 });
@@ -5579,21 +5580,21 @@ browserTest('the extra menu entries (Bookmarks, Likes, Lists) come back in the s
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]').length === 3, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length === 3, null, { timeout: 8000 });
     // X draws its menu again: the entries went with the old one. Microtasks only (no timer, no frame) may run before they are looked at.
     const r = await page.evaluate(async () => {
       const nav = document.querySelector('header[role="banner"] nav'), links = [...nav.children].filter((x) => !x.dataset.xmcNav).map((x) => x.cloneNode(true));
       nav.replaceChildren(...links);
-      const gone = document.querySelectorAll('[data-xmc-nav]').length;
+      const gone = document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])').length;
       for (let i = 0; i < 4; i++) await Promise.resolve();
-      const mine = [...document.querySelectorAll('[data-xmc-nav]')].map((a) => a.dataset.xmcNav);
+      const mine = [...document.querySelectorAll('[data-xmc-nav]:not([data-xmc-nav=folderButton])')].map((a) => a.dataset.xmcNav);
       return { gone, mine, others: [...nav.querySelectorAll('a[href]')].filter((a) => !a.dataset.xmcNav).length };
     });
     assert.equal(r.gone, 0, 'they went with the old menu');
     assert.deepEqual(r.mine, ['navBookmarks', 'navLikes', 'navLists'], 'and are back before anything is drawn');
     // and not twice, whatever the observer does with its own changes
     await page.waitForTimeout(700);
-    assert.equal(await page.locator('[data-xmc-nav]').count(), 3);
+    assert.equal(await page.locator('[data-xmc-nav]:not([data-xmc-nav=folderButton])').count(), 3);
   });
 }, 60000);
 
@@ -6050,13 +6051,13 @@ browserTest('u opens the post this one quotes, from the open post or the ringed 
 const galRows = (page) => page.evaluate(() => [...document.querySelectorAll('.xmc-gal-row')].map((r) => { const rr = r.getBoundingClientRect(); const tiles = [...r.children].map((t) => t.getBoundingClientRect()); return { w: rr.width, h: rr.height, sum: tiles.reduce((a, t) => a + t.width, 0) + 3 * (tiles.length - 1), hs: tiles.map((t) => Math.round(t.height)), n: tiles.length }; }));
 
 browserTest('Media tab gallery: the switch is on a Media tab only; rows are filled edge to edge at one height; a press opens the post; pointing offers Reels from there; more load as you scroll; Columns brings the cards back', async (e) => {
-  const other = await e.open('/user7/', { width: 1700, height: 900, settings: { v: 10, hintSeen: true, cols: 3 } });
+  const other = await e.open('/user7/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true, cols: 3, mediaGallery: false } });
   await checked(other, async () => {
     await e.ready(other.page);
     await other.page.waitForTimeout(800);
     assert.equal(await other.page.locator('.xmc-galswitch:not([hidden])').count(), 0, 'not on a profile’s posts');
   });
-  const h = await e.open('/user/media/', { width: 1700, height: 900, settings: { v: 10, hintSeen: true, cols: 3 } });
+  const h = await e.open('/user/media/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true, cols: 3, mediaGallery: false } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7227,185 +7228,124 @@ browserTest('the new X: a list whose first page is in the page’s text but neve
   });
 }, 60000);
 
-// bookmark folders: the id of the nth card's post (from its link)
-const cardPostId = (page, n) => page.evaluate((i) => { const c = [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[i]; const a = c && c.querySelector('a[href*="/status/"]'); return a ? /status\/(\d+)/.exec(a.getAttribute('href'))[1] : ''; }, n);
-const pressFolder = (page, n) => page.evaluate((i) => [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[i].querySelector('[data-act="folder"]').click(), n);
+// the Library: the id of the nth card with a Save pill (from its link), and a press on that pill
+const cardPostId = (page, n) => page.evaluate((i) => { const c = [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('.xmc-savepin'))[i]; const a = c && c.querySelector('a.xmc-time'); return a ? a.getAttribute('href').split('/').pop() : ''; }, n);
+const pressSave = (page, n) => page.evaluate((i) => [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('.xmc-savepin'))[i].querySelector('.xmc-savepin').click(), n);
+const savedData = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('xmc.folders') || 'null'));
+const boardsInit = (boards) => '(' + ((boards) => { if (localStorage.getItem('xmc.folders')) return; const s = { v: 1, folders: [], posts: {} };
+  for (const [fid, name, posts] of boards) { s.folders.push({ id: fid, name, at: 1 }); for (const [id, pic] of posts) { const p = s.posts[id] || (s.posts[id] = { f: [], at: Number(id), t: { id, key: id, author: { handle: 'keeper', name: 'Keeper', avatar: '' }, segs: [{ t: 'text', v: 'kept copy ' + id }], media: pic ? [{ type: 'photo', thumb: location.origin + '/media/p' + id + '.png', w: 400, h: 300 + (Number(id) % 5) * 60 }] : [], counts: {}, state: {}, url: '/keeper/status/' + id } }); p.f.push(fid); } }
+  localStorage.setItem('xmc.folders', JSON.stringify(s)); }).toString() + ')(' + JSON.stringify(boards) + ')'; // (a script as text: the page gets the boards with it)
 
-browserTest('folders: the folder button on a post makes a folder from a name, puts the post in it (and in X’s bookmarks), and a second post goes in from the list', async (e) => {
-  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 11, hintSeen: true } });
+browserTest('Library: Save on a post makes a board from a name and puts the post on it, without touching X’s bookmark; a second post goes on from the list', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-card .xmc-savepin').length >= 2, null, { timeout: 8000 });
     const id0 = await cardPostId(page, 0), id1 = await cardPostId(page, 1);
-    assert.ok(id0 && id1 && id0 !== id1, 'two posts: ' + id0 + ' ' + id1);
-    await pressFolder(page, 0);
-    await page.waitForSelector('.xmc-fpick .xmc-fpq', { timeout: 5000 });
-    assert.match(await page.evaluate(() => document.querySelector('.xmc-fpick').textContent), /No folders yet/);
-    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.className), 'xmc-fpq', 'the name box has the focus');
-    await page.keyboard.type('Space pictures');
-    assert.match(await page.evaluate(() => document.querySelector('.xmc-fpnew').textContent), /New folder “Space pictures”/);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xmc-card .xmc-savepin')).opacity), '0', 'hidden until you point at the post');
+    await pressSave(page, 0);
+    await page.waitForSelector('.xmc-fpick .xmc-fpq', { timeout: 3000 });
+    assert.equal(await page.locator('.xmc-fpick .xmc-fphead').innerText(), 'Save to a board');
+    await page.keyboard.type('Moon');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('.xmc-fprow.on'), null, { timeout: 3000 });
-    await page.waitForFunction((id) => (window.__actions || []).includes('bm:' + id), id0, { timeout: 15000 }); // (bookmarked on X too)
+    await page.waitForFunction((i) => { const d = JSON.parse(localStorage.getItem('xmc.folders') || 'null'); return d && d.folders.length === 1 && d.posts[i]; }, id0, { timeout: 3000 });
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('.xmc-fpick'), null, { timeout: 3000 });
-    const on0 = await page.evaluate(() => [...document.querySelectorAll('.xmc-card')].filter((x) => x.querySelector('[data-act="folder"]'))[0].querySelector('[data-act="folder"]').classList.contains('on'));
-    assert.equal(on0, true, 'the folder button shows the post is in a folder');
-    await pressFolder(page, 1);
-    await page.waitForSelector('.xmc-fpick .xmc-fprow', { timeout: 5000 });
-    const row = await page.evaluate(() => [...document.querySelectorAll('.xmc-fpick .xmc-fprow')].map((r) => r.textContent));
-    assert.deepEqual(row, ['Space pictures1'], 'the folder with its count');
-    await page.click('.xmc-fpick .xmc-fprow');
-    await page.waitForFunction(() => document.querySelector('.xmc-fpick .xmc-fprow.on'), null, { timeout: 3000 });
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('xmc.folders')));
-    assert.equal(saved.folders.length, 1);
-    assert.deepEqual(Object.keys(saved.posts).sort(), [id0, id1].sort());
-    assert.ok(saved.posts[id0].t.segs && !('el' in saved.posts[id0].t), 'a copy of the post is kept, without its card');
-    // pressed again: out of the folder (and X’s bookmark stays)
-    await page.click('.xmc-fpick .xmc-fprow');
-    await page.waitForFunction((id) => !JSON.parse(localStorage.getItem('xmc.folders')).posts[id], id1, { timeout: 3000 });
-  });
-}, 90000);
-
-browserTest('folders: on Bookmarks a row of folders; picking one shows its posts from their copies, at once; rename, delete and undo; an empty folder says so and never gives up', async (e) => {
-  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 11, hintSeen: true } });
-  await checked(h, async () => {
-    const { page } = h;
-    await e.ready(page);
-    const ids = [];
-    for (const n of [0, 1, 2]) {
-      ids.push(await cardPostId(page, n));
-      await pressFolder(page, n);
-      await page.waitForSelector('.xmc-fpick .xmc-fpq', { timeout: 5000 });
-      if (n === 0) { await page.keyboard.type('Moon'); await page.keyboard.press('Enter'); } else await page.click('.xmc-fpick .xmc-fprow');
-      await page.waitForFunction(() => document.querySelector('.xmc-fpick .xmc-fprow.on'), null, { timeout: 3000 });
-      await page.keyboard.press('Escape');
-    }
-    const texts = await page.evaluate((list) => list.map((id) => { const c = [...document.querySelectorAll('.xmc-card')].find((x) => x.querySelector('a[href*="/status/' + id + '"]')); return c.querySelector('.xmc-text').textContent; }), ids);
-    await page.goto(page.url().replace(/\/home\/?.*$/, '/i/bookmarks'));
-    await e.ready(page);
-    await page.waitForSelector('.xmc-bar4:not([hidden]) .xmc-folder', { timeout: 8000 });
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xmc-bar4 :is(.xmc-folder, .xmc-fnew)')].map((b) => b.textContent)), ['All bookmarks', 'Moon3', 'New folder']);
-    await page.click('.xmc-bar4 .xmc-folder >> nth=1');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length === 3, null, { timeout: 5000 }).catch(async () => assert.fail(await page.evaluate(() => document.querySelectorAll('.xmc-card').length + ' cards')));
-    const shown = await page.evaluate(() => [...document.querySelectorAll('.xmc-card .xmc-text')].map((x) => x.textContent));
-    const plain = (list) => list.map((x) => x.replace(/^\[\w+\] /, '')).sort(); // (the stand-in names the feed a post came from)
-    assert.deepEqual(plain(shown), plain(texts), 'the folder’s three posts');
-    // rename in place
-    await page.click('.xmc-bar4 button:text-is("Rename")');
-    await page.waitForSelector('.xmc-fname-in', { timeout: 3000 });
-    await page.keyboard.press('Control+a'); await page.keyboard.type('The Moon'); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-bar4 .xmc-folder')].some((b) => b.textContent === 'The Moon3'), null, { timeout: 3000 })
-      .catch(async () => assert.fail('renamed? ' + await page.evaluate(() => document.querySelector('.xmc-bar4').innerHTML.slice(0, 600) + ' value=' + (document.querySelector('.xmc-fname-in') || {}).value + ' saved=' + localStorage.getItem('xmc.folders').slice(0, 80))));
-    // delete, undo
-    await page.click('.xmc-bar4 button:text-is("Delete folder")');
-    await page.waitForFunction(() => !document.querySelector('.xmc-bar4 .xmc-folder:nth-child(2)') && !JSON.parse(localStorage.getItem('xmc.folders')).folders.length, null, { timeout: 3000 });
-    await page.click('#xmc-toast .xmc-undo');
-    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-bar4 .xmc-folder')].some((b) => b.textContent === 'The Moon3'), null, { timeout: 3000 });
-    // a new, empty folder: says so, and the columns stay up
-    await page.click('.xmc-bar4 .xmc-fnew');
-    await page.waitForSelector('.xmc-fname-in', { timeout: 3000 });
-    await page.keyboard.type('Empty one'); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => /Nothing in this folder yet/.test(document.querySelector('.xmc-status').textContent), null, { timeout: 5000 });
-    await page.waitForTimeout(12000);
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-on')), true, 'still columns after ten seconds');
-    await page.click('.xmc-bar4 .xmc-folder >> nth=0');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length > 3, null, { timeout: 8000 }); // All bookmarks: X’s own list again
-  });
-}, 120000);
-
-browserTest('folders: a folder’s posts that X has not sent this visit are drawn from their kept copies; bookmarking a post offers “Add to folder” beside Undo', async (e) => {
-  const init = () => { if (localStorage.getItem('xmc.folders')) return; const s = { v: 1, folders: [{ id: 'fa', name: 'Kept', at: 1 }], posts: {} };
-    for (const id of ['111', '222']) s.posts[id] = { f: ['fa'], at: Number(id), t: { id, key: id, author: { handle: 'keeper', name: 'Keeper', avatar: '' }, segs: [{ t: 'text', v: 'kept copy ' + id }], media: [], counts: { like: 3 }, state: {}, url: '/keeper/status/' + id, created: Date.UTC(2026, 0, 1) } };
-    localStorage.setItem('xmc.folders', JSON.stringify(s)); };
-  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 11, hintSeen: true }, init });
-  await checked(h, async () => {
-    const { page } = h;
-    await e.ready(page);
-    await page.waitForSelector('.xmc-bar4:not([hidden]) .xmc-folder >> nth=1', { timeout: 8000 });
-    await page.click('.xmc-bar4 .xmc-folder >> nth=1');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length === 2, null, { timeout: 5000 });
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.xmc-card .xmc-text')].map((x) => x.textContent)), ['kept copy 222', 'kept copy 111'], 'the last saved first');
-    await page.click('.xmc-bar4 .xmc-folder >> nth=0');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length > 2, null, { timeout: 8000 });
-    // a post not bookmarked yet, bookmarked from its card: the toast offers a folder
-    const card = await page.evaluate(() => { const c = [...document.querySelectorAll('.xmc-card')].find((x) => x.querySelector('[data-act="bookmark"]:not(.on)')); c.id = 'pick-me'; return !!c; });
-    assert.ok(card, 'a card that is not bookmarked');
-    await page.click('#pick-me [data-act="bookmark"]');
-    await page.waitForFunction(() => /Saved to bookmarks/.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 15000 });
-    await page.click('#xmc-toast .xmc-toast2');
+    await pressSave(page, 1);
     await page.waitForSelector('.xmc-fpick .xmc-fprow', { timeout: 3000 });
     await page.click('.xmc-fpick .xmc-fprow');
-    await page.waitForFunction(() => document.querySelector('#pick-me [data-act="folder"]').classList.contains('on'), null, { timeout: 3000 });
+    const d = await savedData(page);
+    assert.equal(d.folders[0].name, 'Moon');
+    assert.deepEqual(Object.keys(d.posts).sort(), [id0, id1].sort());
+    await page.waitForFunction((i) => [...document.querySelectorAll('.xmc-card')].some((c) => c.querySelector('a.xmc-time') && c.querySelector('a.xmc-time').getAttribute('href').endsWith('/' + i) && /Saved/.test(c.querySelector('.xmc-savepin').textContent)), id0, { timeout: 3000 });
+    assert.equal((await page.evaluate(() => window.__actions || [])).filter((a) => /^bm:/.test(a)).length, 0, 'X’s bookmark was not pressed');
   });
 }, 90000);
 
-browserTest('library: Bookmarks that X sends are kept; Collect all reads the list to its end; the Library searches all of it and is still there after a reload', async (e) => {
-  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 11, hintSeen: true } });
+browserTest('Library: its entry in X’s left menu opens the boards (covers from their pictures); a board shows its pins in columns; search, rename, delete and undo; Esc closes it', async (e) => {
+  const init = boardsInit([['fa', 'Moon', [['111', true], ['222', true], ['333', false]]], ['fb', 'Recipes', [['444', true]]]]);
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true }, init });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    const libN = () => page.evaluate(() => { const c = document.querySelector('.xmc-libchip .xmc-fn'); return c ? Number(c.textContent.replace(/\D/g, '')) : -1; });
-    await page.waitForFunction(() => { const c = document.querySelector('.xmc-libchip .xmc-fn'); return c && Number(c.textContent.replace(/\D/g, '')) > 0; }, null, { timeout: 10000 });
-    const first = await libN();
-    await page.click('.xmc-bar4 button:text-is("Collect all")');
-    await page.waitForSelector('.xmc-fcollect', { timeout: 3000 });
-    await page.waitForFunction(() => /Collected everything/.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 90000 })
-      .catch(async () => assert.fail('collect did not end: ' + await page.evaluate(() => document.querySelector('.xmc-bar4').textContent)));
-    const all = await libN();
-    assert.ok(all > first, 'more kept after collecting: ' + first + ' -> ' + all);
-    await page.click('.xmc-libchip');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length > 3 && !document.querySelector('.xmc-find').hidden, null, { timeout: 8000 });
-    const pick = await page.evaluate(() => { const ts = [...document.querySelectorAll('.xmc-card .xmc-text')].map((x) => x.textContent); return /tweet (\d+)/.exec(ts[ts.length - 1])[1]; });
-    await page.fill('.xmc-find', 'tweet ' + pick);
-    await page.waitForFunction((id) => { const c = [...document.querySelectorAll('.xmc-card')].filter((x) => x.offsetParent); return c.length === 1 && c[0].textContent.includes('tweet ' + id); }, pick, { timeout: 5000 });
-    await page.waitForTimeout(1800); // (written to the database a moment after it comes)
-    await page.reload();
-    await e.ready(page);
-    await page.waitForFunction((n) => { const c = document.querySelector('.xmc-libchip .xmc-fn'); return c && Number(c.textContent.replace(/\D/g, '')) === n; }, all, { timeout: 10000 })
-      .catch(async () => assert.fail('after a reload: ' + await libN() + ' of ' + all));
+    await page.waitForSelector('nav [data-xmc-nav="folderButton"]', { timeout: 8000 });
+    await page.click('nav [data-xmc-nav="folderButton"]');
+    await page.waitForSelector('.xmc-lib .xmc-board', { timeout: 3000 });
+    assert.equal(new URL(page.url()).pathname, '/home/', 'X’s page stays where it is');
+    assert.deepEqual(await page.locator('.xmc-lib .xmc-bname').allInnerTexts(), ['All saves', 'Moon', 'Recipes']);
+    assert.equal(await page.locator('.xmc-board', { hasText: 'Moon' }).locator('.xmc-bcover img').count(), 2, 'its two pictures as the cover');
+    await page.locator('.xmc-board', { hasText: 'Moon' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-lib .xmc-pin').length === 3 && document.querySelectorAll('.xmc-lib .xmc-pincol').length >= 2, null, { timeout: 3000 });
+    assert.match(await page.locator('.xmc-libcount').innerText(), /3 pins/);
+    await page.fill('.xmc-libq', 'copy 222');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-lib .xmc-pin').length === 1, null, { timeout: 3000 });
+    await page.fill('.xmc-libq', '');
+    await page.click('.xmc-libhead button:text-is("Rename")');
+    await page.waitForSelector('.xmc-libname-in', { timeout: 3000 });
+    await page.keyboard.press('Control+a'); await page.keyboard.type('The Moon'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /The Moon/.test(document.querySelector('.xmc-libtitle').textContent), null, { timeout: 3000 });
+    await page.click('.xmc-libhead button:text-is("Delete board")');
+    await page.waitForFunction(() => !document.querySelector('.xmc-lib .xmc-pin') && document.querySelectorAll('.xmc-lib .xmc-board').length === 2, null, { timeout: 3000 });
+    await page.click('#xmc-toast .xmc-undo');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-lib .xmc-pin').length === 3, null, { timeout: 3000 });
+    await page.locator('.xmc-lib .xmc-pin-open').first().click();
+    await page.waitForFunction(() => /kept copy 333/.test((document.querySelector('.xmc-vside .xmc-text') || {}).textContent || ''), null, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.xmc-view') && document.querySelector('.xmc-lib'), null, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.xmc-lib') && getComputedStyle(document.querySelector('.xmc-scroller')).visibility === 'visible', null, { timeout: 3000 });
   });
-}, 150000);
+}, 90000);
 
-browserTest('folders: a backup downloads the folders and library, and restoring it into an empty browser brings them back', async (e) => {
-  const init = () => { if (localStorage.getItem('xmc.folders')) return; localStorage.setItem('xmc.folders', JSON.stringify({ v: 1, folders: [{ id: 'fa', name: 'Moon', at: 1 }], posts: { 7: { f: ['fa'], at: 5, t: { id: '7', key: '7', author: { handle: 'u', name: 'U', avatar: '' }, segs: [{ t: 'text', v: 'seven' }], media: [], counts: {}, state: {}, url: '/u/status/7' } } } })); };
-  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 11, hintSeen: true }, init });
+browserTest('Library: bookmarks seen on Bookmarks are kept as a board of their own, still there after a reload; /home#library opens the Library', async (e) => {
+  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForSelector('.xmc-bar4 .xmc-fmore', { timeout: 8000 });
-    await page.waitForFunction(() => Number((document.querySelector('.xmc-libchip .xmc-fn') || {}).textContent || 0) > 0, null, { timeout: 8000 });
-    await page.click('.xmc-bar4 .xmc-fmore');
+    await page.waitForTimeout(2200); // (written to the database a moment after it comes)
+    await page.goto(e.server.origin + '/home/#library');
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-lib .xmc-bname')].map((b) => b.textContent).join('|') === 'All saves|Your bookmarks', null, { timeout: 10000 })
+      .catch(async () => assert.fail(await page.evaluate(() => [...document.querySelectorAll('.xmc-lib .xmc-bname')].map((b) => b.textContent).join('|'))));
+    await page.locator('.xmc-board', { hasText: 'Your bookmarks' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-lib .xmc-pin').length > 5, null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.xmc-lib .xmc-pin-x').length), 0, 'kept posts are not taken off from here');
+  });
+}, 90000);
+
+browserTest('Library: a backup downloads the boards and the kept posts, and restoring it into an empty browser brings them back', async (e) => {
+  const init = boardsInit([['fa', 'Moon', [['7', true]]]]);
+  const h = await e.open('/home/#library', { width: 1700, height: 900, settings: { v: 12, hintSeen: true }, init });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('.xmc-lib .xmc-libmore', { timeout: 8000 });
+    await page.click('.xmc-lib .xmc-libmore');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.xmc-menu button:text-is("Download a backup")')]);
     const file = await dl.path();
     const data = JSON.parse(require('fs').readFileSync(file, 'utf8'));
     assert.equal(data.folders.folders[0].name, 'Moon');
-    assert.ok(data.library.length > 0, 'the library is in it');
-    await page.evaluate(() => { localStorage.setItem('xmc.folders', JSON.stringify({ v: 1, folders: [], posts: {} })); return new Promise((r) => { const q = indexedDB.deleteDatabase('xmc-library'); q.onsuccess = q.onerror = q.onblocked = () => r(); }); });
+    await page.evaluate(() => localStorage.setItem('xmc.folders', JSON.stringify({ v: 1, folders: [], posts: {} })));
     await page.reload();
     await e.ready(page);
-    await page.waitForSelector('.xmc-bar4 .xmc-fmore', { timeout: 8000 });
-    await page.click('.xmc-bar4 .xmc-fmore');
+    await page.waitForSelector('.xmc-lib .xmc-libmore', { timeout: 8000 });
+    assert.deepEqual(await page.locator('.xmc-lib .xmc-bname').allInnerTexts(), ['All saves']);
+    await page.click('.xmc-lib .xmc-libmore');
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.xmc-menu button:text-is("Restore from a backup")')]);
     await chooser.setFiles(file);
-    await page.waitForFunction(() => /Restored: 1 new folders, 1 new posts/.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 5000 });
-    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-bar4 .xmc-folder')].some((b) => /Moon/.test(b.textContent)), null, { timeout: 5000 });
+    await page.waitForFunction(() => /Restored: 1 new boards, 1 new pins/.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 5000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.xmc-lib .xmc-bname')].some((b) => b.textContent === 'Moon'), null, { timeout: 5000 });
   });
 }, 90000);
 
-browserTest('folders: Bookmarks has the Columns / Gallery switch (its own, not the Media tab’s), and a folder with a picture shows it on its chip', async (e) => {
-  const init = () => { if (localStorage.getItem('xmc.folders')) return; localStorage.setItem('xmc.folders', JSON.stringify({ v: 1, folders: [{ id: 'fa', name: 'Pics', at: 1 }], posts: { 7: { f: ['fa'], at: 5, t: { id: '7', key: '7', author: { handle: 'u', name: 'U', avatar: '' }, segs: [], media: [{ type: 'photo', thumb: location.origin + '/media/p7.png', w: 400, h: 300 }], counts: {}, state: {}, url: '/u/status/7' } } } })); };
-  const h = await e.open('/i/bookmarks', { width: 1700, height: 900, settings: { v: 11, hintSeen: true }, init });
+browserTest('Bookmarks has the Columns / Gallery switch (its own, not the Media tab’s), and X’s History address (/i/history) is Bookmarks', async (e) => {
+  const h = await e.open('/i/history', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForSelector('.xmc-bar4 .xmc-folder img.xmc-fcover', { timeout: 8000 });
-    await page.waitForSelector('.xmc-galswitch:not([hidden])', { timeout: 5000 });
+    await page.waitForSelector('.xmc-galswitch:not([hidden])', { timeout: 8000 });
     await page.click('.xmc-galswitch button[data-mode="gallery"]');
     await page.waitForFunction(() => document.querySelectorAll('.xmc-gallery .xmc-tile').length > 0 && document.getElementById('xmc-root').classList.contains('xmc-galmode'), null, { timeout: 8000 });
-    assert.deepEqual(await page.evaluate(() => [window.__xmc.settings.savedGallery, !!window.__xmc.settings.mediaGallery]), [true, false]);
-    await page.click('.xmc-bar4 .xmc-folder >> nth=1');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-gallery .xmc-tile').length === 1, null, { timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => [window.__xmc.settings.savedGallery, window.__xmc.settings.mediaGallery]), [true, true]);
   });
 }, 90000);
 

@@ -12,12 +12,13 @@ var XMCLogic = (function () {
   const isListPage = (pathname) => /^\/i\/lists\/\d+\/?$/.test(pathname || '');
   // A story or topic page (what a press on a headline in Explore opens): X's own page, as Explore is, with the Columns pill to try them
   const isStoryPage = (pathname) => /^\/i\/(trending|news|events|topics)\/[\w-]+\/?$/.test(pathname || '');
+  const isBookmarksPage = (pathname) => /^\/i\/(bookmarks|history)\/?$/.test(pathname || ''); // (the new X moved Bookmarks to History, 2026-12)
   function routeKind(pathname) {
     const p = (pathname || '').replace(/\/+$/, '') || '/';
     if (p === '/home') return 'home';
     if (p === '/search') return 'search';
     if (p === '/explore' || p.startsWith('/explore/') || isStoryPage(p)) return 'explore';
-    if (p === '/i/bookmarks') return 'bookmarks';
+    if (isBookmarksPage(p) || p === '/i/history/likes') return 'bookmarks'; // (the new X's History page: Bookmarks, and your Likes as its second tab)
     if (isPeoplePage(p)) return 'people';
     if (p.startsWith('/i/lists/')) return 'list';
     return 'profile';
@@ -71,7 +72,7 @@ var XMCLogic = (function () {
   // find = { q: 'some words', accounts: ['handle'], kinds: ['pictures' | 'video' | 'links'] }. Every word of q must be in the post (its words, the names and
   // handles, the quoted post, a picture's description, a link card's title); an account chosen is any of them, a kind chosen is any of them, and the three
   // groups are all asked of a post.
-  const isLikesPage = (pathname) => /^\/(?!i\/)[^/]+\/likes\/?$/.test(pathname || '');
+  const isLikesPage = (pathname) => /^\/(?!i\/)[^/]+\/likes\/?$/.test(pathname || '') || /^\/i\/history\/likes\/?$/.test(pathname || '');
   const findWords = (q) => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   const findOn = (f) => !!f && (findWords(f.q).length > 0 || !!(f.accounts && f.accounts.length) || !!(f.kinds && f.kinds.length));
   const FIND_KINDS = {
@@ -492,7 +493,7 @@ var XMCLogic = (function () {
     return why.join('; ');
   }
 
-  const api = { xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, rowNames, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
+  const api = { isBookmarksPage, xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, rowNames, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

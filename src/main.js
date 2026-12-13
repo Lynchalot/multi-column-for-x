@@ -194,7 +194,7 @@
   function eligible() {
     const p = location.pathname.replace(/\/+$/, '') || '/';
     if (p === '/search') return state.trial === trialKey();
-    if (p === '/home' || p === '/i/bookmarks' || XMCLogic.isListPage(p) || XMCLogic.isPeoplePage(p)) return true; // (a List's posts or its people; not /i/lists/suggested, which is cards of lists)
+    if (p === '/home' || XMCLogic.isBookmarksPage(p) || p === '/i/history/likes' || XMCLogic.isListPage(p) || XMCLogic.isPeoplePage(p)) return true; // (a List's posts or its people; not /i/lists/suggested, which is cards of lists)
     if (isExploreSub(p)) return state.trial === trialKey(); // Explore: X's own page unless you press the Columns pill
     const seg = p.split('/').filter(Boolean);
     if (seg.length === 1) return !RESERVED.has(seg[0].toLowerCase());
@@ -414,7 +414,6 @@
   const slotFor = (i) => { const sub = subFor(i); return routeKey() + '|' + i + (sub ? '#' + sub : ''); };
 
   function activeFeed() {
-    if (state.folderSel && folderPage()) return state.folderSel === 'lib' ? libraryFeed(libKind()) : folderFeed(state.folderSel); // a folder (or the library) picked on Bookmarks or Likes
     const rk = routeKey();
     if (state.awaiting) { // you switched tabs: show the new feed as soon as we know which it is
       const mapped = state.feedByTab.get(slotFor(state.sel));
@@ -706,8 +705,9 @@
     b.dataset.act = act;
     return b;
   }
-  // "Save to folder" (src/folders.js): left out when the setting is off, and on a person
-  const folderBtn = (t) => (settings.folderButton && t && !t.person ? actionBtn('folder', 'Save to folder', 'folder') : null);
+  // "Save" to a board of the Library (src/folders.js; the extension's own, nothing on X): a pill on the picture (or the card) when you point at it, as Pinterest's
+  const savePin = (t) => { if (!settings.folderButton || !t || t.person) return null; const b = h('button', { className: 'xmc-savepin', type: 'button', title: 'Save to a board in your Library' }, icon('folder'), h('span', { className: 'xmc-sp-l', textContent: 'Save' })); b.dataset.act = 'folder'; return b; };
+  const folderBtn = (t) => (settings.folderButton && t && !t.person ? actionBtn('folder', 'Save to a board', 'folder') : null); // (the open post's row)
   function moreButton() {
     const b = h('button', { className: 'xmc-act xmc-moreBtn', title: 'More', type: 'button' }, icon('more'));
     b.dataset.act = 'more';
@@ -755,7 +755,7 @@
   }
   // like, repost, save and download, on the picture, shown when you point at it
   function hoverBar(t) {
-    const bar = h('div', { className: 'xmc-hover' }, actionBtn('like', 'Like'), actionBtn('repost', T('repost')), actionBtn('bookmark', 'Bookmark'), folderBtn(t), actionBtn('download', 'Download media', 'download'));
+    const bar = h('div', { className: 'xmc-hover' }, actionBtn('like', 'Like'), actionBtn('repost', T('repost')), actionBtn('bookmark', 'Bookmark'), actionBtn('download', 'Download media', 'download'));
     if (t.media.some((m) => m.type === 'video')) { // sound on or off without touching the player
       const off = icon('mute'), on = icon('sound'); off.classList.add('snd-off'); on.classList.add('snd-on');
       bar.append(h('button', { className: 'xmc-act xmc-snd' + (!settings.videoMuted && settings.autoplayVideo !== 'muted' && settings.volume > 0 ? ' on' : ''), type: 'button', title: 'Sound on / off', 'aria-label': 'Sound on or off' }, off, on));
@@ -860,6 +860,8 @@
     if (t.media.length) {
       const pics = pageLayout().density === 'text' && !t.revealed ? mediaChip(t) : renderMedia(t);
       if (settings.hoverActions && pics.classList.contains('xmc-media') && hasMedia(t)) pics.append(hoverBar(t));
+      const pin = pics.classList.contains('xmc-media') ? savePin(t) : null;
+      if (pin) pics.append(pin);
       card.append(pics);
     }
     if (t.card) card.append(renderLinkCard(t.card));
@@ -867,12 +869,13 @@
     card.dataset.thr = t.thread && t.thread.length ? t.thread.map((k) => k.id).join(',') : '';
     if (t.thread && t.thread.length) card.append(renderThread(t));
     const actions = h('div', { className: 'xmc-actions' });
-    actions.append(actionBtn('reply', 'Show comments'), actionBtn('repost', T('repost')), actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'), folderBtn(t));
+    actions.append(actionBtn('reply', 'Show comments'), actionBtn('repost', T('repost')), actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'));
     actions.append(hasMedia(t) ? actionBtn('download', 'Download media', 'download') : h('span', { className: 'xmc-act xmc-gap', 'aria-hidden': 'true' }, icon('download'))); // (an empty slot keeps the icons where they are on every card)
     actions.append(actionBtn('share', 'Copy link', 'link'));
     if (t.counts.quote > 0) actions.append(h('a', { className: 'xmc-qlink xmc-nav', href: t.url + '/quotes', textContent: fmt(t.counts.quote) + ' ' + T('quotes') }));
     if (t.counts.views) actions.append(h('span', { className: 'xmc-views xmc-n', textContent: fmt(t.counts.views) + ' views' }));
     card.append(actions);
+    if (!card.querySelector('.xmc-savepin')) { const pin = savePin(t); if (pin) { pin.classList.add('xmc-savepin-card'); card.append(pin); } } // (a post without pictures: at the card's corner)
     updateActions(t, card);
     return card;
   }
@@ -891,7 +894,9 @@
       set('repost', t.state.reposted, t.counts.repost);
       set('like', t.state.liked, t.counts.like);
       set('bookmark', t.state.bookmarked, t.counts.bookmark);
-      set('folder', XMCFolders.foldersOf(folders, t.id).length > 0, 0);
+      const saved = XMCFolders.foldersOf(folders, t.id).length > 0;
+      set('folder', saved, 0);
+      for (const sp of where_.querySelectorAll('.xmc-savepin .xmc-sp-l')) sp.textContent = saved ? 'Saved' : 'Save';
       const done = settings.dlHistory && savedDownloads.has(t.id);
       for (const dl of where_.querySelectorAll('[data-act="download"]')) {
         dl.classList.toggle('done', !!done);
@@ -1004,9 +1009,7 @@
   const findStatus = h('div', { className: 'xmc-fstatus', role: 'status' });
   const findRow = h('div', { className: 'xmc-bar3', hidden: true }, findInput, findChips, h('div', { className: 'xmc-fkinds' }, ...Object.values(findKindEls)), findStatus);
   // Bookmarks: your folders (see "bookmark folders"), a row of their own above the search row
-  const folderRow = h('div', { className: 'xmc-bar4', hidden: true, role: 'toolbar', 'aria-label': 'Folders' });
-  let folderRowSig = '';
-  const bar = h('div', { className: 'xmc-bar' }, row1, folderRow, findRow); // (row2, the chips, is no longer shown: its choices are in the Show menu)
+  const bar = h('div', { className: 'xmc-bar' }, row1, findRow); // (row2, the chips, is no longer shown: its choices are in the Show menu)
   const statusEl = h('div', { className: 'xmc-status' });
   const colsEl = h('div', { className: 'xmc-cols' });
   const galEl = h('div', { className: 'xmc-gallery', hidden: true });
@@ -1603,7 +1606,7 @@
   const VIM_GO = {
     goHome: ['a[data-testid="AppTabBar_Home_Link"]', 'a[href="/home"]'], goExplore: ['a[data-testid="AppTabBar_Explore_Link"]', 'a[href="/explore"]'],
     goNotifications: ['a[data-testid="AppTabBar_Notifications_Link"]', 'a[href="/notifications"]'], goProfile: ['a[data-testid="AppTabBar_Profile_Link"]'],
-    goBookmarks: ['a[href="/i/bookmarks"]'], goLists: ['nav a[href$="/lists"]', 'a[href$="/lists"]'], goMessages: ['a[data-testid="AppTabBar_DirectMessage_Link"]', 'a[href="/messages"]'],
+    goBookmarks: ['a[href="/i/bookmarks"]', 'a[href="/i/history"]'], goLists: ['nav a[href$="/lists"]', 'a[href$="/lists"]'], goMessages: ['a[data-testid="AppTabBar_DirectMessage_Link"]', 'a[href="/messages"]'],
   };
   function vimGo(act) { // X's own menu link, pressed as a mouse would (a panel or the viewer goes first)
     const link = VIM_GO[act].map((sel) => document.querySelector(sel)).find(Boolean);
@@ -1790,6 +1793,12 @@
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { const open = lightbox ? lightbox.el : postView ? postView.el : null; if (open) trapTab(e, open); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.dataset && e.target.dataset.lb !== undefined && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
     if (e.target && e.target.closest && e.target.closest('.xmc-emoji') && (e.key === 'Escape' || /^Arrow/.test(e.key))) return; // (the emoji picker's own: it moves over the emoji and closes itself)
+    if (libUi.el && !postView && !lightbox) { // the Library is up: Esc closes it (a menu first); the columns' keys and X's own wait under it
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (menuEl) closeMenu(); else closeLibrary(); return; }
+      const typing = /^(input|textarea|select)$/i.test((e.target || {}).tagName || '') || (e.target && e.target.isContentEditable);
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) e.stopPropagation();
+      return;
+    }
     const keyDone = settings.keyScheme === 'vim' ? vimKey(e) : (panelKey(e) || feedKey(e));
     if (keyDiag.last && keyDiag.last.at) { keyDiag.last.handled = !!keyDone; keyDiag.last.why = keyDiag.why || (keyDone || settings.keyScheme === 'vim' ? '' : 'the Simple keys have no use for it'); }
     if (keyDone) return;
@@ -2124,7 +2133,7 @@
   const gal = { els: [], ratios: [], laid: 0, rows: [], open: null, width: 0 };
   const galGap = 3;
   const galleryPage = () => XMCLogic.isMediaTab(feedRoute().split('?')[0]);
-  const savedPage = () => folderPage() && !!settings.folderButton; // (Bookmarks, your Likes, and the folders and Library shown there)
+  const savedPage = () => onBookmarksPage() || XMCLogic.isLikesPage(location.pathname); // (Bookmarks and your Likes: a gallery choice of their own)
   const galleryOn = () => (savedPage() ? !!settings.savedGallery : !!settings.mediaGallery && galleryPage());
   const galBottom = () => galEl.getBoundingClientRect().bottom - (scroller.getBoundingClientRect().top - scroller.scrollTop);
   const contentBottom = () => (galleryOn() ? galBottom() : shortestBottom());
@@ -2418,13 +2427,12 @@
     if (Date.now() < state.proxyUntil) return;
     if (settings.disableHome && where() === 'home') return;
     const f = activeFeed();
-    const collecting = collectOn(f); // "Collect all": X's list is read to its end, whatever is drawn
-    if (!f || f.exhausted || (view.caughtUp && !collecting)) return;
+    if (!f || f.exhausted || view.caughtUp) return;
     const fnd = findCtx(), held = !!fnd && !fnd.deep; // a search or narrowing is on: more is loaded only when asked (Read older), or for a panel being stepped through
-    if (held && !postView && !collecting) return;
+    if (held && !postView) return;
     const ahead = Date.now() - lastScrollAt < 4000 ? 120 : 50; // scrolling: keep about six pages waiting; reading: two or three
-    if (f.items.length - view.upto > ahead && !collecting) return; // plenty already waiting to be drawn
-    const need = collecting || !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
+    if (f.items.length - view.upto > ahead) return; // plenty already waiting to be drawn
+    const need = !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
     if (!need) return;
     const now = Date.now();
     const doc = document.documentElement;
@@ -2662,8 +2670,7 @@
       if (countKey) t.counts[countKey] = Math.max(0, t.counts[countKey] + (want ? -1 : 1));
       updateActions(t);
       toast(missing ? 'Couldn\u2019t find X\u2019s ' + (kind === 'like' ? 'Like' : 'Bookmark') + ' button on that post.' : 'Couldn’t reach that post just now — try again in a moment');
-    } else if (key === 'bookmarked' && !quiet) toast(want ? 'Saved to bookmarks' : 'Removed from bookmarks', () => toggleAction(t, key, onSel, offSel, countKey, true), '', want ? 6000 : 0,
-      want && settings.folderButton && !t.person ? ['Add to folder', () => openFolderPicker(t, keyedButton(t, 'folder'))] : null); // (as X Premium's "Add to folder")
+    } else if (key === 'bookmarked' && !quiet) toast(want ? 'Saved to bookmarks' : 'Removed from bookmarks', () => toggleAction(t, key, onSel, offSel, countKey, true));
   }
   async function repost(t, quote, quiet) {
     const doc = document.documentElement;
@@ -3755,18 +3762,20 @@
   }
   document.addEventListener('mousedown', (e) => { if (e.isTrusted && menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
 
-  // ---------- bookmark folders ----------
-  // The picker: a box to find or name a folder, and the folders, the one used last first, each with a tick when the post is in it. A press puts the post in or
-  // takes it out at once (and puts a post that is not bookmarked yet in X's bookmarks too); Enter on a new name makes the folder and puts the post in it.
+  // ---------- the Library: boards of saved posts ----------
+  // The extension's own, apart from X (nothing here presses anything on X): "Save" on a post's picture (or its card) puts it on a board; the Library (an entry
+  // in X's left menu) shows the boards as Pinterest does, with their newest pictures as covers, and a board's posts as pins in columns. Kept in this browser.
+  // The picker: a box to find or name a board, and the boards, the one used last first, each with a tick when the post is on it. A press puts the post on it or
+  // takes it off at once; Enter on a new name makes the board and puts the post on it.
   function openFolderPicker(t, anchor) {
     closeMenu();
-    const input = h('input', { className: 'xmc-fpq', type: 'text', placeholder: 'Find or name a folder', 'aria-label': 'Find or name a folder', spellcheck: false, autocomplete: 'off', maxLength: 50 });
-    const list = h('div', { className: 'xmc-fplist', role: 'group', 'aria-label': 'Folders' });
+    const input = h('input', { className: 'xmc-fpq', type: 'text', placeholder: 'Find or name a board', 'aria-label': 'Find or name a board', spellcheck: false, autocomplete: 'off', maxLength: 50 });
+    const list = h('div', { className: 'xmc-fplist', role: 'group', 'aria-label': 'Boards' });
     const put = (f) => {
       const inNow = XMCFolders.toggle(folders, f.id, t);
       saveFolders();
       afterFolderChange(t);
-      if (inNow && !t.state.bookmarked && !feat.off('bookmark')) act(t, 'bookmark', null); // (a post in a folder is a bookmark too, as with X's own folders)
+      if (inNow) toast('Saved to ' + f.name);
       draw();
     };
     const draw = () => {
@@ -3777,15 +3786,15 @@
         return h('button', { type: 'button', className: 'xmc-fprow' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => put(f) },
           h('span', { className: 'xmc-fptick' }, on ? icon('check') : null), h('span', { className: 'xmc-fpname', textContent: f.name }), h('span', { className: 'xmc-fpn', textContent: String(XMCFolders.count(folders, f.id)) }));
       });
-      if (q && !XMCFolders.byName(folders, q)) rows.push(h('button', { type: 'button', className: 'xmc-fprow xmc-fpnew', onclick: () => create() }, h('span', { className: 'xmc-fptick' }, icon('plus')), h('span', { className: 'xmc-fpname', textContent: 'New folder “' + XMCFolders.cleanName(input.value) + '”' })));
-      if (!rows.length) rows.push(h('div', { className: 'xmc-fpempty', textContent: all.length ? 'No folder has that name.' : 'No folders yet. Type a name to make one.' }));
+      if (q && !XMCFolders.byName(folders, q)) rows.push(h('button', { type: 'button', className: 'xmc-fprow xmc-fpnew', onclick: () => create() }, h('span', { className: 'xmc-fptick' }, icon('plus')), h('span', { className: 'xmc-fpname', textContent: 'New board “' + XMCFolders.cleanName(input.value) + '”' })));
+      if (!rows.length) rows.push(h('div', { className: 'xmc-fpempty', textContent: all.length ? 'No board has that name.' : 'No boards yet. Type a name to make one.' }));
       list.replaceChildren(...rows);
     };
     const create = () => {
       const name = XMCFolders.cleanName(input.value);
       if (!name) return;
       const f = XMCFolders.byName(folders, name) || XMCFolders.addFolder(folders, name);
-      if (!f) { toast('That is as many folders as there can be (' + XMCFolders.MAX_FOLDERS + ').'); return; }
+      if (!f) { toast('That is as many boards as there can be (' + XMCFolders.MAX_FOLDERS + ').'); return; }
       input.value = '';
       if (!XMCFolders.inFolder(folders, t.id, f.id)) put(f); else draw();
     };
@@ -3795,7 +3804,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); }
       else e.stopPropagation(); // (the letters are words here, not keys for the columns or for X)
     });
-    menuEl = h('div', { className: 'xmc-menu xmc-fpick', role: 'dialog', 'aria-label': 'Save to folder' }, h('div', { className: 'xmc-fphead', textContent: 'Save to folder' }), input, list);
+    menuEl = h('div', { className: 'xmc-menu xmc-fpick', role: 'dialog', 'aria-label': 'Save to a board' }, h('div', { className: 'xmc-fphead', textContent: 'Save to a board' }), input, list);
     menuDismiss = null;
     for (const ev of ['pointerdown', 'mousedown']) menuEl.addEventListener(ev, (e) => e.stopPropagation());
     root.append(menuEl);
@@ -3808,98 +3817,18 @@
     menuEl.style.top = Math.max(8, below + mh > rr.height ? r.top - rr.top - mh - 6 : below) + 'px';
     input.focus({ preventScroll: true });
   }
-  // a post went in or out of a folder: its buttons, and the folder chips' counts
+  // a post went on or off a board: its buttons, and the Library if it is open
   function afterFolderChange(t) {
     if (t) updateActions(t);
-    folderRowSig = '';
-    guard('folders', folderRowSync);
+    if (libUi.el) libDraw();
   }
-  const onBookmarksPage = () => (location.pathname.replace(/\/+$/, '') || '/') === '/i/bookmarks';
-  const folderPage = () => onBookmarksPage() || XMCLogic.isLikesPage(location.pathname); // (the row of folders is on Bookmarks and on your Likes)
-  // A folder as a feed: all of it at once (nothing to load), the last saved first. A post also loaded from X this visit is that same post (its likes and counts
-  // as X has them now); the rest are drawn from their copies. Made when the folder is picked, and kept as it is while you look at it (nothing moves under you).
-  const folderCopies = new Map(); // post id -> the post object made from its copy (so its card is made once)
-  function folderFeed(id) {
-    const key = 'folder:' + id;
-    const old = state.feeds.get(key);
-    if (old && old.built) return old;
-    const items = [];
-    for (const p of XMCFolders.postsIn(folders, id)) {
-      items.push(state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
-    }
-    const f = { key, items, keys: new Set(items.map((t) => t.key)), index: new Map(items.map((t, i) => [t.id, i])), version: old ? old.version + 1 : 0, exhausted: true, empty: 0, misses: 0,
-      pending: [], cursors: new Set(), topCursors: new Set(), folder: id, built: true };
-    state.feeds.set(key, f);
-    return f;
-  }
-  function selectFolder(id) {
-    state.folderSel = id || '';
-    state.folderEdit = '';
-    if (id) for (const k of ['folder:' + id, 'folder:libb', 'folder:libl']) { const f = state.feeds.get(k); if (f && (k === 'folder:' + id || id === 'lib')) f.built = false; } // (picked again: made again, with what was saved since)
-    if (id === 'lib') libOpen().then(() => { const f = state.feeds.get('folder:lib' + libKind()); if (f && !f.items.length) f.built = false; guard('render', renderFeed); }); // (still loading: drawn when it has)
-    scroller.scrollTop = 0;
-    folderRowSig = '';
-    guard('folders', folderRowSync);
-    guard('render', renderFeed);
-  }
-  function deleteFolder(id) {
-    const f = folders.folders.find((x) => x.id === id);
-    if (!f) return;
-    const before = JSON.parse(JSON.stringify(folders));
-    XMCFolders.removeFolder(folders, id);
-    saveFolders();
-    if (state.folderSel === id) selectFolder('');
-    afterFolderChange(null);
-    for (const c of view.cards) if (c && c.el) updateActions(c);
-    toast('Deleted the folder “' + f.name + '”', () => { folders = XMCFolders.normalize(before); saveFolders(); afterFolderChange(null); for (const c of view.cards) if (c && c.el) updateActions(c); }, 'Undo', 8000);
-  }
-  // The row on Bookmarks: All, each folder with how many posts it has, New folder, and for the folder picked Rename and Delete. A name is typed in place.
-  function folderRowSync() {
-    const show = !!settings.folderButton && folderPage() && !!state.shown;
-    folderRow.hidden = !show;
-    if (!show) return;
-    libOpen();
-    if (state.folderSel && state.folderSel !== 'lib' && !folders.folders.some((f) => f.id === state.folderSel)) { state.folderSel = ''; guard('render', renderFeed); }
-    const k = libKind(), nLib = libCount(k), col = state.collect && state.collect.route === routeKey() ? state.collect : null;
-    const sig = [state.folderSel, state.folderEdit || '', k, nLib, col ? 'c' : ''].concat(folders.folders.map((f) => f.id + ':' + f.name + ':' + XMCFolders.count(folders, f.id))).join('|');
-    if (sig === folderRowSig) return;
-    folderRowSig = sig;
-    const chip = (label, on, onclick, extra) => h('button', Object.assign({ type: 'button', className: 'xmc-fchip xmc-folder' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick }, extra || {}), ...label);
-    const nameBox = (value, done) => {
-      const box = h('input', { className: 'xmc-fname-in', type: 'text', value, placeholder: 'Folder name', 'aria-label': 'Folder name', spellcheck: false, autocomplete: 'off', maxLength: 50 });
-      let finished = false;
-      const finish = (keep) => { if (finished) return; finished = true; state.folderEdit = ''; folderRowSig = ''; if (keep) done(box.value); guard('folders', folderRowSync); };
-      box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
-      box.addEventListener('blur', () => finish(true));
-      return box;
-    };
-    const kids = [chip([h('span', { textContent: k === 'l' ? 'All likes' : 'All bookmarks' })], !state.folderSel, () => selectFolder('')),
-      chip([icon('search'), h('span', { className: 'xmc-fname', textContent: 'Library' }), h('span', { className: 'xmc-fn', textContent: nLib.toLocaleString() })], state.folderSel === 'lib', () => selectFolder(state.folderSel === 'lib' ? '' : 'lib'),
-        { className: 'xmc-fchip xmc-libchip' + (state.folderSel === 'lib' ? ' on' : ''), title: 'Every ' + (k === 'l' ? 'like' : 'bookmark') + ' kept in this browser so far, to search all at once' })];
-    for (const f of folders.folders) {
-      if (state.folderEdit === f.id) { kids.push(nameBox(f.name, (v) => { if (!XMCFolders.renameFolder(folders, f.id, v) && XMCFolders.cleanName(v) && XMCFolders.cleanName(v) !== f.name) toast('There is a folder of that name already'); else saveFolders(); })); continue; }
-      const cover = XMCFolders.postsIn(folders, f.id).map((p) => p.t && p.t.media && p.t.media[0]).find((m) => m && m.thumb); // (the newest saved picture, as a board's cover)
-      kids.push(chip([cover ? h('img', { className: 'xmc-fcover', src: photoUrl(cover.thumb, 'thumb'), alt: '', loading: 'lazy', decoding: 'async' }) : icon('folder'), h('span', { className: 'xmc-fname', textContent: f.name }), h('span', { className: 'xmc-fn', textContent: String(XMCFolders.count(folders, f.id)) })], state.folderSel === f.id, () => selectFolder(state.folderSel === f.id ? '' : f.id), { title: f.name }));
-    }
-    if (state.folderEdit === 'new') kids.push(nameBox('', (v) => { const f = XMCFolders.cleanName(v) && XMCFolders.addFolder(folders, v); if (f) { saveFolders(); selectFolder(f.id); } }));
-    else kids.push(h('button', { type: 'button', className: 'xmc-fbtn xmc-fnew', onclick: () => { state.folderEdit = 'new'; folderRowSig = ''; folderRowSync(); } }, icon('plus'), h('span', { textContent: 'New folder' })));
-    if (col) kids.push(h('span', { className: 'xmc-fcollect', role: 'status', textContent: 'Collecting… ' + nLib.toLocaleString() + ' kept' }), h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Stop', onclick: () => stopCollect('Stopped. ' + libCount(k).toLocaleString() + ' kept.') }));
-    else if (!state.folderSel || state.folderSel === 'lib') kids.push(h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Collect all', title: 'Reads your whole ' + (k === 'l' ? 'Likes' : 'Bookmarks') + ' list from X, a page at a time, to keep it here', onclick: () => startCollect() }));
-    if (state.folderSel && state.folderSel !== 'lib' && state.folderEdit !== state.folderSel) {
-      kids.push(h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Rename', onclick: () => { state.folderEdit = state.folderSel; folderRowSig = ''; folderRowSync(); } }),
-        h('button', { type: 'button', className: 'xmc-fbtn', textContent: 'Delete folder', onclick: () => deleteFolder(state.folderSel) }));
-    }
-    const more = h('button', { type: 'button', className: 'xmc-fbtn xmc-fmore', title: 'Backup', 'aria-label': 'Folders: backup', onclick: () => openMenu(more, [['Download a backup', () => backupDownload()], ['Restore from a backup', () => backupRestore()]]) }, icon('more'));
-    kids.push(more);
-    folderRow.replaceChildren(...kids);
-    const box = folderRow.querySelector('.xmc-fname-in');
-    if (box) { box.focus({ preventScroll: true }); box.select(); } // (at once: what is typed next goes in)
-  }
+  const onBookmarksPage = () => XMCLogic.isBookmarksPage(location.pathname.replace(/\/+$/, '') || '/');
+  const folderCopies = new Map(); // post id -> the post object made from its copy (so it is made once)
   // ---------- the library ----------
   // Every bookmark and like this extension sees (on Bookmarks and on your Likes) is kept, with a copy of the post, in a database in this browser ('xmc-library',
-  // IndexedDB: no size limit worth the name, unlike the extension's storage), so all of them can be searched and narrowed at once, even the ones X would take
-  // minutes of scrolling to bring back. "Collect all" reads X's list to its end to fill it. Kind: 'b' bookmark, 'l' like (a post can be both).
-  const lib = { db: null, posts: new Map(), ready: false, loading: null, dirty: new Map(), timer: 0, seq: 0, changes: 0, counts: { b: 0, l: 0 }, countAt: '' };
+  // IndexedDB: no size limit worth the name, unlike the extension's storage). The Library shows them as two boards of their own, to look through and search.
+  // Only what X sends as you browse those pages: nothing asks X for more. Kind: 'b' bookmark, 'l' like (a post can be both).
+  const lib = { db: null, posts: new Map(), ready: false, loading: null, dirty: new Map(), timer: 0, seq: 0 };
   function libOpen() {
     if (lib.loading) return lib.loading;
     lib.loading = new Promise((resolve) => {
@@ -3911,7 +3840,7 @@
         lib.db = req.result;
         try {
           const all = lib.db.transaction('posts', 'readonly').objectStore('posts').getAll();
-          all.onsuccess = () => { for (const p of all.result || []) if (p && p.id && p.t) lib.posts.set(p.id, p); lib.ready = true; folderRowSig = ''; resolve(lib.db); };
+          all.onsuccess = () => { for (const p of all.result || []) if (p && p.id && p.t) lib.posts.set(p.id, p); lib.ready = true; libDraw(); resolve(lib.db); };
           all.onerror = () => { lib.ready = true; resolve(lib.db); };
         } catch { lib.ready = true; resolve(lib.db); }
       };
@@ -3931,56 +3860,17 @@
       const at = old && old.k.includes(k) ? old.at : base - (lib.seq++);
       const p = { id: t.id, k: old ? (old.k.includes(k) ? old.k : old.k + k) : k, at, t: XMCFolders.snapshot(t) };
       if (!p.t) continue;
-      if (!old || old.k !== p.k) lib.changes++;
       lib.posts.set(t.id, p); lib.dirty.set(t.id, p);
     }
     clearTimeout(lib.timer);
-    lib.timer = setTimeout(libFlush, 1500);
+    lib.timer = setTimeout(libFlush, 500);
   }
+  addEventListener('pagehide', () => { if (lib.dirty.size) libFlush(); }); // (leaving straight after X sent some: they are written as the page goes)
   async function libFlush() {
     const db = await libOpen();
     if (!db || !lib.dirty.size) return;
     const list = [...lib.dirty.values()]; lib.dirty.clear();
     try { const st = db.transaction('posts', 'readwrite').objectStore('posts'); for (const p of list) st.put(p); } catch { /* full or closed: kept in memory for this visit */ }
-    folderRowSig = '';
-  }
-  const libCount = (k) => { // (counted again only when the library has changed: this is asked every tick)
-    if (lib.countAt !== lib.posts.size + ':' + lib.changes) { lib.counts = { b: 0, l: 0 }; for (const p of lib.posts.values()) { if (p.k.includes('b')) lib.counts.b++; if (p.k.includes('l')) lib.counts.l++; } lib.countAt = lib.posts.size + ':' + lib.changes; }
-    return lib.counts[k] || 0;
-  };
-  // the library as a feed, like a folder's: everything kept of this kind, newest first
-  function libraryFeed(k) {
-    const key = 'folder:lib' + k, old = state.feeds.get(key);
-    if (old && old.built) return old;
-    const items = [...lib.posts.values()].filter((p) => p.k.includes(k)).sort((a, b) => b.at - a.at).map((p) => state.byId.get(p.id) || copyPost(p.id, p.t, p.at));
-    const f = { key, items, keys: new Set(items.map((t) => t.key)), index: new Map(items.map((t, i) => [t.id, i])), version: old ? old.version + 1 : 0, exhausted: true, empty: 0, misses: 0,
-      pending: [], cursors: new Set(), topCursors: new Set(), folder: 'lib' + k, built: true };
-    state.feeds.set(key, f);
-    return f;
-  }
-  // "Collect all": X's own list, read to its end (a page at a time, as scrolling does), with how many so far in the row; Stop, or leaving the page, ends it
-  const collectOn = (f) => !!(state.collect && f && !f.folder && state.collect.route === routeKey());
-  function startCollect() {
-    if (state.folderSel) selectFolder('');
-    state.collect = { route: routeKey(), from: libCount(libKind()), at: Date.now() };
-    folderRowSig = '';
-    guard('folders', folderRowSync);
-    guard('pump', pump);
-  }
-  function stopCollect(note) {
-    if (!state.collect) return;
-    state.collect = null; folderRowSig = '';
-    libFlush();
-    if (note) toast(note);
-  }
-  // each tick: a collection that has reached the end of X's list (or left the page) is over
-  function collectTick() {
-    const c = state.collect;
-    if (!c) return;
-    if (c.route !== routeKey()) { stopCollect(); return; }
-    const f = activeFeed();
-    if (f && !f.folder && f.exhausted) stopCollect('Collected everything X has: ' + libCount(libKind()).toLocaleString() + ' kept.');
-    else { const n = libCount(libKind()); if (n !== c.n) { c.n = n; folderRowSig = ''; } }
   }
   // A backup: the folders and the library in one file (to the browser's downloads); restoring one adds it to what is here, never takes anything away
   async function backupDownload() {
@@ -3989,7 +3879,7 @@
     const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), download: 'x-folders-' + new Date().toISOString().slice(0, 10) + '.json' });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast('Backup saved to your downloads: ' + folders.folders.length + ' folders, ' + lib.posts.size.toLocaleString() + ' posts in the library.');
+    toast('Backup saved to your downloads: ' + folders.folders.length + ' boards, ' + lib.posts.size.toLocaleString() + ' kept bookmarks and likes.');
   }
   function backupRestore() {
     const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -3999,7 +3889,7 @@
       if (!file) return;
       let data;
       try { data = JSON.parse(await file.text()); } catch { data = null; }
-      if (!data || data.kind !== 'multi-column-for-x folders') { toast('That file is not a folders backup.'); return; }
+      if (!data || data.kind !== 'multi-column-for-x folders') { toast('That file is not a Library backup.'); return; }
       const got = XMCFolders.merge(folders, data.folders);
       saveFolders();
       let nl = 0;
@@ -4012,13 +3902,13 @@
           if (!k) continue;
           if (!have) nl++;
           const next = { id: p.id, k, at: have ? Math.max(have.at, Number(p.at) || 0) : Number(p.at) || 0, t: have ? have.t : p.t };
-          lib.posts.set(p.id, next); lib.dirty.set(p.id, next); lib.changes++;
+          lib.posts.set(p.id, next); lib.dirty.set(p.id, next);
         }
         libFlush();
       }
       afterFolderChange(null);
       for (const c of view.cards) if (c && c.el) updateActions(c);
-      toast('Restored: ' + got.folders + ' new folders, ' + got.posts + ' new posts in folders, ' + nl.toLocaleString() + ' new in the library.');
+      toast('Restored: ' + got.folders + ' new boards, ' + got.posts + ' new pins, ' + nl.toLocaleString() + ' new kept bookmarks and likes.');
     });
     document.body.append(input);
     input.click();
@@ -4029,11 +3919,185 @@
     return t;
   };
 
+  // The Library page: over the columns (X's page and the columns stay as they are under it), opened from its entry in X's left menu. Boards first (All saves,
+  // each board, and the bookmarks and likes kept as you browsed them), a press on one shows its posts as pins, newest saved first. The box searches what is
+  // shown (all of it, from the boards view). A press on a pin opens the post in the panel, as a card's does.
+  const libUi = { el: null, body: null, head: null, board: '', q: '', edit: '', shown: 0, pins: [], cols: [], heights: [], width: 0 };
+  const PIN_W = 236, PIN_GAP = 14;
+  const savedAll = () => Object.entries(folders.posts).map(([id, p]) => ({ id, at: p.at, t: p.t })).sort((a, b) => b.at - a.at);
+  const keptOf = (k) => [...lib.posts.values()].filter((p) => p.k.includes(k)).sort((a, b) => b.at - a.at);
+  const libBoards = () => {
+    const out = [{ id: 'all', name: 'All saves', list: savedAll() }];
+    for (const f of folders.folders) out.push({ id: f.id, name: f.name, list: XMCFolders.postsIn(folders, f.id), board: f });
+    const kb = keptOf('b'), kl = keptOf('l');
+    if (kb.length) out.push({ id: 'kb', name: 'Your bookmarks', list: kb, kept: true });
+    if (kl.length) out.push({ id: 'kl', name: 'Your likes', list: kl, kept: true });
+    return out;
+  };
+  const pinPost = (p) => state.byId.get(p.id) || copyPost(p.id, p.t, p.at);
+  function openLibrary(board) {
+    if (!settings.folderButton) return;
+    closeMenu();
+    if (postView) closePostView();
+    libOpen();
+    if (!libUi.el) {
+      const q = h('input', { className: 'xmc-libq', type: 'search', placeholder: 'Search your Library', 'aria-label': 'Search your Library', spellcheck: false, autocomplete: 'off' });
+      q.addEventListener('input', () => { libUi.q = q.value.trim(); libDraw(); });
+      q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); if (q.value) { q.value = ''; libUi.q = ''; libDraw(); } else closeLibrary(); } e.stopPropagation(); });
+      libUi.q = '';
+      libUi.head = h('div', { className: 'xmc-libhead' });
+      libUi.body = h('div', { className: 'xmc-libbody' });
+      libUi.qEl = q;
+      libUi.el = h('div', { className: 'xmc-lib', role: 'dialog', 'aria-label': 'Library' }, libUi.head, libUi.body);
+      libUi.body.addEventListener('scroll', () => { if (libUi.body.scrollTop + libUi.body.clientHeight > libUi.body.scrollHeight - 1200) libMorePins(); }, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') { libUi.ro = new ResizeObserver(() => { if (libUi.el && Math.abs(libUi.body.clientWidth - libUi.width) > 20) libDraw(); }); libUi.ro.observe(libUi.body); }
+      root.append(libUi.el);
+      root.classList.add('xmc-libup');
+    }
+    libUi.board = board || '';
+    libUi.edit = '';
+    libUi.route = routeKey();
+    libDraw();
+    libUi.qEl.focus({ preventScroll: true });
+  }
+  function closeLibrary() {
+    if (!libUi.el) return;
+    if (libUi.ro) libUi.ro.disconnect();
+    libUi.el.remove();
+    libUi.el = null; libUi.pins = [];
+    root.classList.remove('xmc-libup');
+    if (/#library$/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+  }
+  function libDraw() {
+    if (!libUi.el) return;
+    const boards = libBoards(), cur = boards.find((b) => b.id === libUi.board) || null;
+    if (libUi.board && !cur) libUi.board = '';
+    // the head: where you are, and what you can do there
+    const kids = [];
+    if (cur) kids.push(h('button', { type: 'button', className: 'xmc-libback', title: 'All boards', 'aria-label': 'All boards', onclick: () => { libUi.board = ''; libUi.edit = ''; libDraw(); } }, icon('prev')));
+    if (cur && cur.board && libUi.edit === cur.id) {
+      const box = h('input', { className: 'xmc-libname-in', type: 'text', value: cur.name, maxLength: 50, 'aria-label': 'Board name', spellcheck: false });
+      let done = false;
+      const finish = (keep) => { if (done) return; done = true; libUi.edit = ''; if (keep && !XMCFolders.renameFolder(folders, cur.id, box.value) && XMCFolders.cleanName(box.value) && XMCFolders.cleanName(box.value).toLowerCase() !== cur.name.toLowerCase()) toast('There is a board with that name already.'); saveFolders(); libDraw(); };
+      box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+      box.addEventListener('blur', () => finish(true));
+      kids.push(box);
+    } else kids.push(h('h2', { className: 'xmc-libtitle', textContent: cur ? cur.name : 'Library' }));
+    if (cur) kids.push(h('span', { className: 'xmc-libcount', textContent: cur.list.length.toLocaleString() + (cur.list.length === 1 ? ' pin' : ' pins') + (cur.kept ? ' · kept as you browsed them' : '') }));
+    if (cur && cur.board && libUi.edit !== cur.id) kids.push(h('button', { type: 'button', className: 'xmc-libbtn', textContent: 'Rename', onclick: () => { libUi.edit = cur.id; libDraw(); } }), h('button', { type: 'button', className: 'xmc-libbtn', textContent: 'Delete board', onclick: () => deleteBoard(cur.board) }));
+    kids.push(h('span', { className: 'xmc-spacer' }), libUi.qEl);
+    if (!cur) kids.push(h('button', { type: 'button', className: 'xmc-libbtn xmc-libnew', onclick: () => newBoard() }, icon('plus'), 'New board'));
+    const more = h('button', { type: 'button', className: 'xmc-libbtn xmc-libmore', title: 'Backup', 'aria-label': 'Library: backup', onclick: () => openMenu(more, [['Download a backup', () => backupDownload()], ['Restore from a backup', () => backupRestore()]]) }, icon('more'));
+    kids.push(more, h('button', { type: 'button', className: 'xmc-libclose', title: 'Close (Esc)', 'aria-label': 'Close the Library', onclick: () => closeLibrary() }, icon('close')));
+    const focused = document.activeElement === libUi.qEl;
+    libUi.head.replaceChildren(...kids);
+    if (focused) libUi.qEl.focus({ preventScroll: true });
+    const nameBox = libUi.head.querySelector('.xmc-libname-in');
+    if (nameBox) { nameBox.focus({ preventScroll: true }); nameBox.select(); }
+    // the body: boards, or pins (a board's, or every saved and kept post that matches the search)
+    libUi.width = libUi.body.clientWidth;
+    const q = libUi.q;
+    if (!cur && !q) { libDrawBoards(boards); return; }
+    let list = cur ? cur.list : (() => { const seen = new Set(), out = []; for (const b of boards) if (b.id === 'all' || b.kept) for (const p of b.list) if (!seen.has(p.id)) { seen.add(p.id); out.push(p); } return out; })();
+    let posts = list.map(pinPost);
+    if (q) { const find = { q, accounts: [], kinds: [] }; posts = posts.filter((t) => XMCLogic.findMatch(t, find)); }
+    libDrawPins(posts, cur, q);
+  }
+  function libDrawBoards(boards) {
+    libUi.pins = [];
+    const tiles = boards.map((b) => {
+      const pics = [];
+      for (const p of b.list) { const m = p.t && p.t.media && p.t.media.find((x) => x.thumb); if (m) pics.push(m); if (pics.length === 3) break; }
+      const cover = h('div', { className: 'xmc-bcover n' + pics.length }, ...pics.map((m, i) => fadeIn(h('img', { src: photoUrl(m.thumb, i ? 'small' : 'medium'), alt: '', loading: 'lazy', decoding: 'async' }))));
+      if (!pics.length) cover.append(icon(b.kept ? 'bookmark' : 'folder'));
+      return h('button', { type: 'button', className: 'xmc-board' + (b.kept ? ' kept' : ''), onclick: () => { libUi.board = b.id; libUi.body.scrollTop = 0; libDraw(); } },
+        cover, h('span', { className: 'xmc-bname', textContent: b.name }), h('span', { className: 'xmc-bcount', textContent: b.list.length.toLocaleString() + (b.list.length === 1 ? ' pin' : ' pins') }));
+    });
+    const body = [h('div', { className: 'xmc-boards' }, ...tiles)];
+    if (!folders.folders.length) body.push(h('p', { className: 'xmc-libnote', textContent: 'Point at a post’s picture and press Save to put it on a board.' }));
+    libUi.body.replaceChildren(...body);
+  }
+  // Pins: columns of equal width, each pin going to the shortest (its height known from its picture's shape, so nothing moves as they load); drawn 60 at a time
+  function libDrawPins(posts, cur, q) {
+    const W = libUi.body.clientWidth - 32;
+    const n = Math.max(2, Math.floor((W + PIN_GAP) / (PIN_W + PIN_GAP)));
+    const colW = Math.floor((W - PIN_GAP * (n - 1)) / n);
+    libUi.cols = Array.from({ length: n }, () => h('div', { className: 'xmc-pincol' }));
+    libUi.heights = new Array(n).fill(0);
+    libUi.colW = colW;
+    libUi.pins = posts; libUi.shown = 0; libUi.cur = cur;
+    const wrap = h('div', { className: 'xmc-pins' }, ...libUi.cols);
+    const out = [wrap];
+    if (!posts.length) out.unshift(h('p', { className: 'xmc-libnote', textContent: q ? 'Nothing here matches “' + q + '”.' : 'Nothing on this board yet. Point at a post’s picture and press Save.' }));
+    libUi.body.replaceChildren(...out);
+    libMorePins();
+  }
+  function libMorePins() {
+    if (!libUi.el || libUi.shown >= libUi.pins.length) return;
+    const end = Math.min(libUi.pins.length, libUi.shown + 60);
+    for (; libUi.shown < end; libUi.shown++) {
+      const t = libUi.pins[libUi.shown], el = renderPin(t, libUi.cur);
+      let k = 0;
+      for (let i = 1; i < libUi.heights.length; i++) if (libUi.heights[i] < libUi.heights[k] - 1) k = i;
+      libUi.cols[k].append(el);
+      libUi.heights[k] += pinHeight(t, libUi.colW) + PIN_GAP;
+    }
+  }
+  const pinPic = (t) => (t.media || []).find((m) => m.thumb);
+  const pinWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
+  const pinHeight = (t, w) => { const m = pinPic(t); const pic = m ? Math.min(w * 2.2, w * (m.h || 3) / (m.w || 4)) : 0; const words = pinWords(t); return pic + 36 + (words ? Math.min(4, Math.ceil(words.length / 34)) * 18 + (pic ? 6 : 24) : 0); };
+  function renderPin(t, cur) {
+    const m = pinPic(t), words = pinWords(t);
+    const open = h('button', { type: 'button', className: 'xmc-pin-open', 'aria-label': 'Open the post by ' + ((t.author && t.author.name) || '') });
+    if (m) {
+      const box = h('span', { className: 'xmc-pin-pic' }, fadeIn(h('img', { src: photoUrl(m.thumb, 'small'), alt: m.alt || '', loading: 'lazy', decoding: 'async' })));
+      box.style.aspectRatio = String(Math.max(1 / 2.2, (m.w || 4) / (m.h || 3)));
+      if (m.type !== 'photo') box.append(h('span', { className: 'xmc-tile-play', 'aria-hidden': 'true' }, icon('play')));
+      if ((t.media || []).length > 1) box.append(h('span', { className: 'xmc-tile-more', textContent: '+' + (t.media.length - 1) }));
+      if (t.sensitive && settings.nsfw === 'blur') box.classList.add('sensitive');
+      open.append(box);
+    }
+    if (words) open.append(h('span', { className: 'xmc-pin-words' + (m ? '' : ' only'), textContent: words.slice(0, 220) }));
+    open.addEventListener('click', () => openPostView(t, true));
+    const who = t.author ? h('div', { className: 'xmc-pin-who' }, t.author.avatar ? h('img', { src: t.author.avatar, alt: '', loading: 'lazy' }) : null, h('span', { textContent: t.author.name || '@' + t.author.handle })) : null;
+    const pin = h('div', { className: 'xmc-pin' }, open, who);
+    const save = savePin(t);
+    if (save) { save.addEventListener('click', (e) => { e.stopPropagation(); openFolderPicker(t, save); }); pin.append(save); }
+    if (cur && cur.board) pin.append(h('button', { type: 'button', className: 'xmc-pin-x', title: 'Take it off this board', 'aria-label': 'Take it off this board', onclick: (e) => { e.stopPropagation(); XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); pin.remove(); libUi.head.querySelector('.xmc-libcount') && (libUi.head.querySelector('.xmc-libcount').textContent = XMCFolders.count(folders, cur.board.id) + ' pins'); toast('Taken off ' + cur.board.name, () => { XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); libDraw(); }); } }, icon('close')));
+    tweetOf.set(pin, t);
+    updateActions(t, pin);
+    return pin;
+  }
+  function newBoard() {
+    const box = h('input', { className: 'xmc-libname-in', type: 'text', placeholder: 'Name the board', maxLength: 50, 'aria-label': 'New board name', spellcheck: false });
+    let done = false;
+    const finish = (keep) => {
+      if (done) return; done = true;
+      const name = XMCFolders.cleanName(box.value);
+      if (keep && name) { const f = XMCFolders.byName(folders, name) || XMCFolders.addFolder(folders, name); if (f) { saveFolders(); libUi.board = f.id; } else toast('That is as many boards as there can be (' + XMCFolders.MAX_FOLDERS + ').'); }
+      libDraw();
+    };
+    box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    box.addEventListener('blur', () => finish(true));
+    const btn = libUi.head.querySelector('.xmc-libnew');
+    if (btn) btn.replaceWith(box); else libUi.head.append(box);
+    box.focus({ preventScroll: true });
+  }
+  function deleteBoard(f) {
+    const before = JSON.parse(JSON.stringify(folders));
+    XMCFolders.removeFolder(folders, f.id);
+    saveFolders();
+    libUi.board = '';
+    afterFolderChange(null);
+    for (const c of view.cards) if (c && c.el) updateActions(c);
+    toast('Deleted the board “' + f.name + '”', () => { folders = XMCFolders.normalize(before); saveFolders(); libUi.board = f.id; afterFolderChange(null); for (const c of view.cards) if (c && c.el) updateActions(c); });
+  }
+
   // another tab changed the folders: the buttons on the cards drawn here follow; a folder on screen stays as it is until it is picked again
   function foldersChanged(next) {
     folders = next;
     for (const c of view.cards) if (c && c.el) updateActions(c);
-    folderRowSig = '';
+    if (libUi.el) libDraw();
   }
 
   function muteAccount(handle) {
@@ -5853,6 +5917,7 @@
   // Extra entries in X's left menu (Bookmarks, Likes, Lists), made from one of X's own menu links so they look like the rest.
   // Pressing one loads that page (a normal page load: X's router is not asked).
   const EXTRA_NAV = [
+    { key: 'folderButton', label: 'Library', icon: 'folder', href: () => '/home#library', open: () => openLibrary() }, // (the extension's own page of boards)
     { key: 'navBookmarks', label: 'Bookmarks', icon: 'bookmark', href: () => '/i/bookmarks' },
     { key: 'navLikes', label: 'Likes', icon: 'like', href: (me) => (me ? '/' + me + '/likes' : '') },
     { key: 'navLists', label: 'Lists', icon: 'list', href: (me) => (me ? '/' + me + '/lists' : '') }, // (/i/lists is an empty page: your lists are under your own name)
@@ -5894,7 +5959,7 @@
       const tl = template.textContent.trim();
       const word = [...a.querySelectorAll('span')].reverse().find((sp) => sp.children.length === 0 && sp.textContent.trim() === tl);
       if (word) word.textContent = x.label;
-      a.addEventListener('click', (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); location.assign(href); });
+      a.addEventListener('click', (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); if (x.open && state.shown) x.open(); else location.assign(href); });
       // placed under the last entry we added (or under History / Bookmarks / Notifications)
       const mine = [...nav.querySelectorAll('[data-xmc-nav]')].pop();
       if (mine) mine.after(a); else if (replaceHistory) history.before(a); else after.after(a); // (in History's place, when it is hidden)
@@ -6373,6 +6438,10 @@
     const active = ok && state.failed !== route;
     state.shown = active;
     if (!active) { guard('nav restore', () => navRestore('columns not showing')); wasActive = false; }
+    guard('library', () => { // (open from the address, /home#library, as a press in a new tab gives; closed when you go elsewhere)
+      if (libUi.el && (!active || libUi.route !== route)) closeLibrary();
+      if (active && location.hash === '#library' && !libUi.el && libUi.hashFor !== route) { libUi.hashFor = route; openLibrary(); }
+    });
     document.documentElement.classList.toggle('xmc-on', active);
     if (document.documentElement.classList.contains('xmc-veil')) { // decided: X's page is either hidden by the columns or meant to be seen
       document.documentElement.classList.remove('xmc-veil');
@@ -6437,8 +6506,6 @@
       return;
     }
     if (state.homeHold && state.sel === 1 && !state.awaiting) state.homeHold = false; // Following is up: draw it now, not at the next slow pass
-    guard('folders', folderRowSync);
-    guard('collect', collectTick);
     guard('render', renderFeed);
     guard('pump', pump);
     if (tickN % 5 === 1) { state.xNewPill = where() === 'home' && !!findNewPostsPill(); guard('park', () => parkAtTop(f)); }
