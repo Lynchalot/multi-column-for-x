@@ -172,8 +172,9 @@
   function guessOp(vars) {
     const seg = window.location.pathname.split('/').filter(Boolean);
     if (vars.rawQuery !== undefined) return 'SearchByRawQuery'; // (the new X's name for it, seen 2026-12-13)
-    if (vars.listId !== undefined) return 'ListLatestTimeline';
-    if (vars.screenName !== undefined || vars.userId !== undefined) return ({ '': 'UserOriginalsTimeline', with_replies: 'UserRepliesTimeline', media: 'UserMedia', likes: 'Likes' })[seg[1] || ''] || null;
+    if (vars.listId !== undefined) return ({ members: 'ListMembers', followers: 'ListSubscribers' })[seg[3] || ''] || 'ListLatestTimeline';
+    // (Following and Followers come inside the page on the new X too, seen 2026-12-13: without these names they were never read, and the page said Loading)
+    if (vars.screenName !== undefined || vars.userId !== undefined) return ({ '': 'UserOriginalsTimeline', with_replies: 'UserRepliesTimeline', media: 'UserMedia', likes: 'Likes', following: 'Following', followers: 'Followers', verified_followers: 'BlueVerifiedFollowers', followers_you_follow: 'FollowersYouKnow' })[seg[1] || ''] || null;
     if (seg[0] === 'explore') return 'ExplorePage';
     return null; // (a post's own page streams its conversation too: left alone, the columns are not on there)
   }

@@ -339,3 +339,15 @@ test('the new X (2026-12-13): Grok\u2019s translation sent with a post is kept w
   assert.deepEqual(a.xlate, { text: 'In English', from: 'pt' });
   assert.equal(b.xlate, null);
 });
+
+test('the new X’s Following list (seen 2026-12-13: under user_result_by_screen_name.result.following_timeline, people with core/avatar/profile_bio and no legacy) is read as people', () => {
+  const user = (n) => ({ __typename: 'User', rest_id: String(100 + n), avatar: { image_url: 'https://pbs.example/a' + n + '_normal.jpg' }, core: { name: 'Person ' + n, screen_name: 'person' + n },
+    is_followed_by: n % 2 === 0, is_following: true, privacy: { protected: false }, profile_bio: { description: 'Bio ' + n, entities: { description: {} } },
+    relationship_perspectives: { blocking: false, followed_by: n % 2 === 0, following: true, muting: false }, verification: { is_blue_verified: false, verified_type: '' } });
+  const body = { data: { user_result_by_screen_name: { id: 'x', result: { __typename: 'User', following_timeline: { timeline: { instructions: [{ type: 'TimelineAddEntries', entries: [
+    ...[1, 2].map((n) => ({ entryId: 'user-' + (100 + n), content: { __typename: 'TimelineTimelineItem', content: { __typename: 'TimelineUser', user_results: { result: user(n) } } } })),
+    { entryId: 'cursor-bottom-1', content: { __typename: 'TimelineTimelineCursor', value: 'NEXT', cursorType: 'Bottom' } }] }] } } } } } };
+  const r = P.parseResponse(body, '/graphql/q/Following?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'nasa', count: 20 })), '');
+  assert.deepEqual(r.items.map((p) => [p.author.handle, p.author.name, p.bio, p.followedBy, p.author.following]), [['person1', 'Person 1', 'Bio 1', false, true], ['person2', 'Person 2', 'Bio 2', true, true]]);
+  assert.equal(r.bottomCursor, 'NEXT');
+});

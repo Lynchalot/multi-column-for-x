@@ -67,8 +67,11 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
     // script that hands it to X's app ($R), under a key made of the query's id and its variables. Later pages are asked for as usual.
     if (html && u.searchParams.get('stream') === '1') {
       const handle = u.pathname.split('/').filter(Boolean)[0] || '';
-      const vars = { count: 20, cursor: null, screenName: handle };
-      const key = 'strm1' + JSON.stringify(vars), value = JSON.stringify(api.respond('UserOriginalsTimeline', vars));
+      const sub = u.pathname.split('/').filter(Boolean)[1] || '';
+      // (Following and Followers come the same way, seen on real X 2026-12-13; their variables are the account's number, not its handle)
+      const op = ({ following: 'Following', followers: 'Followers' })[sub] || 'UserOriginalsTimeline';
+      const vars = op === 'UserOriginalsTimeline' ? { count: 20, cursor: null, screenName: handle } : { count: 20, userId: '5', includePromotedContent: false };
+      const key = 'strm1' + JSON.stringify(vars), value = JSON.stringify(api.respond(op, vars));
       // the profile, in the new shape (seen 2026-12-13): a short answer first (no counts), then the whole one
       const who = { screenName: handle, withIdentity: true };
       const short = { data: { user_result_by_screen_name: { id: 'u', result: { __typename: 'User', rest_id: '5', core: { screen_name: handle }, legacy: { withheld_scope: '' } } } } };
@@ -77,7 +80,7 @@ function start({ pages = 30, port = 0, tls = null, bare = false, publicOrigin = 
         profile_bio: { description: 'A bio that came inside the page', entities: { description: { urls: [] } } }, relationship_counts: { followers: 4321, following: 12 }, legacy: { withheld_scope: '' } } } } };
       const prof = (b) => '<script>($R=>$R.tsr.next({kind:1,requestId:2,key:' + lit('prof1' + JSON.stringify(who)) + ',result:{kind:0,value:' + lit(JSON.stringify(b)) + '}}))(window.$R);document.currentScript.remove()</script>';
       const lit = (t) => JSON.stringify(t).replace(/<\//g, '<\\/');
-      html = html.replace('<div id="layers"></div>', '<div id="layers"></div><script>window.$R=window.$R||{tsr:{next:(x)=>{window.__streamFirst=JSON.parse(x.result.value);}}};window.__streamFeed="UserOriginalsTimeline";window.__streamVars=' + JSON.stringify({ screenName: handle }) + ';</script>'
+      html = html.replace('<div id="layers"></div>', '<div id="layers"></div><script>window.$R=window.$R||{tsr:{next:(x)=>{window.__streamFirst=JSON.parse(x.result.value);}}};window.__streamFeed=' + JSON.stringify(op) + ';window.__streamVars=' + JSON.stringify(op === 'UserOriginalsTimeline' ? { screenName: handle } : { userId: '5' }) + ';</script>'
         + prof(short) + prof(whole)
         + '<script>($R=>$R.tsr.next({kind:1,requestId:4,key:' + lit(key) + ',result:{kind:0,value:' + lit(value).replace(/^(.{2000})/s, '$1\u0000SPLIT\u0000') + '}}))(window.$R);document.currentScript.remove()</script>');
       // and the extension's own scripts start late, as a browser's "document idle" does on real X: after X has made a handful of other requests

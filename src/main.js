@@ -183,9 +183,9 @@
   const canTry = () => { const p = location.pathname.replace(/\/+$/, '') || '/'; return isExploreSub(p) || p === '/search'; };
   function eligible() {
     const p = location.pathname.replace(/\/+$/, '') || '/';
-    if (p === '/search') return state.trial === routeKey();
+    if (p === '/search') return state.trial === trialKey();
     if (p === '/home' || p === '/i/bookmarks' || XMCLogic.isListPage(p) || XMCLogic.isPeoplePage(p)) return true; // (a List's posts or its people; not /i/lists/suggested, which is cards of lists)
-    if (isExploreSub(p)) return state.trial === routeKey(); // Explore: X's own page unless you press the Columns pill
+    if (isExploreSub(p)) return state.trial === trialKey(); // Explore: X's own page unless you press the Columns pill
     const seg = p.split('/').filter(Boolean);
     if (seg.length === 1) return !RESERVED.has(seg[0].toLowerCase());
     if (seg.length === 2 && !RESERVED.has(seg[0].toLowerCase())) {
@@ -196,6 +196,9 @@
   // X shows the compose box (replies) as a modal over the page you came from.
   const isModalRoute = () => location.pathname.startsWith('/compose');
   const routeKey = () => location.pathname + location.search;
+  // what the Columns pill's "try it here" is kept for: Search as a whole (its tabs, Top / Latest / People / Media, and a new search change the address,
+  // and each used to drop back to X's own page), an Explore page by its address
+  const trialKey = () => ((location.pathname.replace(/\/+$/, '') || '/') === '/search' ? '/search' : routeKey());
   const where = () => XMCLogic.routeKind(location.pathname);
 
   // ---------- feeds (what X downloaded) ----------
@@ -1091,8 +1094,9 @@
   // if they ever fall back to X's normal feed. (It used to float bottom-right, where it covered X's chat button.)
   const pill = h('button', { id: 'xmc-pill', type: 'button', hidden: true, onclick: () => togglePage() });
   function togglePage() {
-    const route = routeKey();
-    if (canTry() && state.trial !== route) { state.trial = route; state.failed = ''; state.failedBy = ''; state.routeSince = Date.now(); tick(); return; }
+    const route = routeKey(), tk = trialKey();
+    if (canTry() && state.trial !== tk) { state.trial = tk; state.failed = ''; state.failedBy = ''; state.routeSince = Date.now(); tick(); return; }
+    if (tk === '/search' && state.failed !== route) { state.trial = ''; tick(); return; } // (off on a search: off for every search, until the pill is pressed again)
     if (state.failed === route) { state.failed = ''; state.failedBy = ''; state.routeSince = Date.now(); } else { state.failed = route; state.failedBy = 'user'; }
     tick();
   }

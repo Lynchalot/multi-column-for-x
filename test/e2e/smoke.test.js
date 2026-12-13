@@ -7147,3 +7147,40 @@ browserTest('the new X: a post in another language that came without a translati
     assert.ok(!/\/status\//.test(r.path), 'X’s page went back');
   });
 }, 90000);
+
+browserTest('the new X: Following and Followers that come inside the page (no request for the first page) are shown, and more come as you scroll', async (e) => {
+  for (const sub of ['following', 'followers']) {
+    const h = await e.open('/user1/' + sub + '?newx=1&stream=1', { width: 2000, height: 1000, settings: { v: 11, hintSeen: true } });
+    await checked(h, async () => {
+      const { page } = h;
+      await page.waitForFunction(() => document.querySelectorAll('.xmc-person').length >= 20, null, { timeout: 15000 }).catch(async () => assert.fail(sub + ': ' + await page.evaluate(() => document.querySelectorAll('.xmc-person').length + ' people; ' + ((document.querySelector('.xmc-status') || {}).textContent || ''))));
+      await page.evaluate(() => { document.querySelector('.xmc-scroller').scrollTop = 1e6; });
+      await page.waitForFunction(() => document.querySelectorAll('.xmc-person').length > 20, null, { timeout: 15000 });
+    });
+  }
+}, 90000);
+
+browserTest('Search: once the Columns pill is pressed, a change of tab (Top / Latest) or a new search stays in columns; pressing it again goes back to X’s page for every search', async (e) => {
+  const h = await e.open('/search?q=moon&src=typed_query', { width: 1700, height: 900, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    const on = () => page.evaluate(() => document.documentElement.classList.contains('xmc-on'));
+    const go = (url) => page.evaluate((u) => { history.pushState(null, '', u); dispatchEvent(new PopStateEvent('popstate')); }, url); // (as X's own router changes the address)
+    await page.waitForSelector('#xmc-pill', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(1200);
+    assert.equal(await on(), false, 'X’s own search page to begin with');
+    await page.click('#xmc-pill');
+    await e.ready(page);
+    await go('/search?q=moon&src=typed_query&f=live');
+    await page.waitForTimeout(1500);
+    assert.equal(await on(), true, 'Latest: still columns');
+    await go('/search?q=stars&src=typed_query');
+    await page.waitForTimeout(1500);
+    assert.equal(await on(), true, 'a new search: still columns');
+    await page.click('#xmc-pill');
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 5000 });
+    await go('/search?q=stars&src=typed_query&f=live');
+    await page.waitForTimeout(1500);
+    assert.equal(await on(), false, 'off for search as a whole');
+  });
+}, 60000);

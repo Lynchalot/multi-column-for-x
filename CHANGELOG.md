@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.49.25
+- **Following and Followers work on X's rebuilt site.** X now puts the first page of these lists inside the page itself instead of fetching it, and the extension did not recognise them there, so it sat on "Loading…". Same fix for a List's members and subscribers.
+- **Search stays in columns once you turn them on.** Switching between Top, Latest, People and Media, or starting a new search, changed the address and dropped back to X's own page. The choice now holds for search as a whole; pressing the pill again turns columns off for every search. Search still starts on X's own page, as asked.
+- Checked on real X, reading only: search results and the people lists arrive in a shape the extension reads correctly; a long conversation's next comments come by scrolling (a "Bottom" marker), with "Show replies" markers inside threads; X's full-size viewer is a list of ordinary posts, which already get Download and Copy link.
+- Tests: Following and Followers delivered inside the page, search keeping columns across tabs and searches (both fail on 0.49.24), and the new people shape in the reader.
+
 ## 0.49.24
 - **Every post in another language can now be translated in the feed without opening it.** X's timeline brings Grok's translation with most such posts (shown at once since 0.49.23). For the rest, X says "not available" in the timeline but has the translation on the post's own page (checked on real X: three Japanese posts and one Catalan on Home). Those cards are now translated quietly a little before you scroll to them: the post's page is opened on X's hidden side, the same way comments are loaded, a few a minute at most. A card only changes while it is out of sight, so nothing you are reading moves. A post's page that brings a translation (when its comments load, say) also translates its card.
 - Fixed: liking or bookmarking from a page with no feed of its own could stop with "Cannot read properties of null (reading 'index')" in the browser's error list.
