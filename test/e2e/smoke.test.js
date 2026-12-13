@@ -1962,9 +1962,9 @@ browserTest('the new X: a profile\'s header (siblings of the tab bar, no test id
     await page.waitForFunction(() => (window.__actions || []).includes('message:user7'), null, { timeout: 4000 });
     // Following (aria-haspopup="dialog", as on the new X): X's own question comes up in front of the columns, and is answered there
     await page.locator('.xmc-profile button', { hasText: 'Following' }).click();
-    await page.waitForSelector('#newx-unq [role="alertdialog"]', { timeout: 4000 });
+    await page.waitForSelector('#newx-unq [role="dialog"]', { timeout: 4000 });
     await page.waitForTimeout(700); // (past any out-of-sight press, which would hide it)
-    const front = await page.evaluate(() => { const q = document.querySelector('#newx-unq [role="alertdialog"]'), r = q.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { onTop: q.contains(hit), shown: getComputedStyle(q.parentElement).opacity, toast: !document.getElementById('xmc-toast').hidden && /Unfollow/.test(document.getElementById('xmc-toast').textContent) }; });
+    const front = await page.evaluate(() => { const q = document.querySelector('#newx-unq [role="dialog"]'), r = q.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { onTop: q.contains(hit), shown: getComputedStyle(q.parentElement).opacity, toast: !document.getElementById('xmc-toast').hidden && /Unfollow/.test(document.getElementById('xmc-toast').textContent) }; });
     assert.deepEqual(front, { onTop: true, shown: '1', toast: false }, 'X\u2019s question is in front, and not asked again on the card');
     assert.equal(await acts(), 'message:user7', 'nothing pressed in it for the person');
     await page.locator('#newx-unyes').click();
@@ -7060,5 +7060,66 @@ browserTest('the new X: a post that came with Grok’s translation is translated
     assert.equal(r.xl, 0, 'X’s own Translate was not pressed');
     assert.equal(r.onPost, false, 'X’s page did not go to the post');
     assert.ok(ms < 2500, 'at once: ' + ms + ' ms');
+  });
+}, 60000);
+
+browserTest('the new X: a reply (with a picture) goes through its reply box (a dialog with a plain textarea and a Reply button with no test ids), and so does a reply to a comment', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 900, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await openCard(page, '90000');
+    await page.waitForSelector('textarea.xmc-cbox', { timeout: 20000 });
+    await chooseFiles(page, [pic('a.png')]);
+    await page.locator('.xmc-view textarea.xmc-cbox').fill('hello new x');
+    await page.locator('.xmc-view .xmc-csend').click();
+    await page.waitForFunction(() => (window.__replies || []).length === 1, null, { timeout: 30000 }).catch(async () => assert.fail('not sent: ' + await page.evaluate(() => (document.getElementById('xmc-toast') || {}).textContent)));
+    const sent = await page.evaluate(() => window.__replies[0]);
+    assert.equal(sent.to, '90000'); assert.equal(sent.text, 'hello new x');
+    assert.deepEqual(sent.files.map((f) => f.split(':')[0]), ['a.png']);
+    await page.waitForFunction(() => !document.querySelector('#newx-compose [role="dialog"]'), null, { timeout: 8000 });
+    // a comment's own reply
+    await page.waitForFunction(() => document.querySelector('.xmc-view .xmc-ritem .xmc-rreply') && [...window.__xmc.state.details.values()].some((d) => d.replies && d.replies.length), null, { timeout: 20000 });
+    const to = await page.evaluate(() => [...window.__xmc.state.details.values()].find((d) => d.replies && d.replies.length).replies[0].id);
+    await page.locator('.xmc-view .xmc-ritem .xmc-rreply').first().click();
+    await page.locator('.xmc-view .xmc-inline textarea').fill('to a comment');
+    await page.locator('.xmc-view .xmc-inline .xmc-csend').click();
+    await page.waitForFunction(() => (window.__replies || []).length === 2, null, { timeout: 30000 }).catch(async () => assert.fail('comment reply not sent: ' + await page.evaluate(() => (document.getElementById('xmc-toast') || {}).textContent)));
+    assert.deepEqual(await page.evaluate(() => window.__replies[1]), { to, text: 'to a comment' });
+  });
+}, 120000);
+
+browserTest('the new X: bookmark and then straight away un-bookmark, while X’s button still shows the first press, presses it twice and leaves it un-bookmarked (as like does)', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1600, height: 900, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => { window.__toggleLag = 1500; }); // (X's button shows the change a second and a half late)
+    const id = await page.evaluate(() => window.__xmc.view.cards.find((t) => t.el && t.el.isConnected && !t.isRepost && !t.state.bookmarked && !t.state.liked).id);
+    const press = (act) => page.evaluate(([i, a]) => window.__xmc.view.cards.find((t) => t.id === i).el.querySelector(`.xmc-actions [data-act="${a}"]`).click(), [id, act]);
+    const count = (k) => page.evaluate(([i, kk]) => (window.__actions || []).filter((x) => x === kk + ':' + i).length, [id, k]);
+    for (const [act, k] of [['bookmark', 'bm'], ['like', 'liked']]) {
+      await press(act);
+      await page.waitForFunction(([i, kk]) => (window.__actions || []).includes(kk + ':' + i), [id, k], { timeout: 15000 });
+      await page.waitForTimeout(300);
+      await press(act); // (X's button still says it is not pressed)
+      await page.waitForFunction(([i, kk]) => (window.__actions || []).filter((x) => x === kk + ':' + i).length === 2, [id, k], { timeout: 15000 }).catch(async () => assert.fail(act + ': pressed ' + await count(k) + ' time(s), not twice'));
+    }
+  });
+}, 90000);
+
+browserTest('the new X: a card whose post came with Grok’s translation shows the translation in the feed at once ("Show X’s own translations"), and its button switches to the original and back in place', async (e) => {
+  const h = await e.open('/home/?newx=1', { width: 1500, height: 850, settings: { v: 10, hintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.some((x) => x.xlate && x.el && x.el.isConnected), null, { timeout: 15000 });
+    const r = await page.evaluate(() => { const t = window.__xmc.view.cards.find((x) => x.xlate && x.el && x.el.isConnected); t.el.dataset.xmcPick = '1'; const c = t.el, tr = c.querySelector(':scope > .xmc-xlate'); return { id: t.id, shown: !!tr && !tr.hidden, text: tr ? tr.textContent : '', orig: c.querySelector(':scope > .xmc-text:not(.xmc-xlate)').hidden, btn: c.querySelector('.xmc-xlhere').textContent }; });
+    assert.deepEqual({ shown: r.shown, orig: r.orig, btn: r.btn }, { shown: true, orig: true, btn: 'Show original' }, JSON.stringify(r));
+    assert.match(r.text, new RegExp('Translated from Japanese.*Grok: post ' + r.id + ' in English'));
+    await page.click('.xmc-card[data-xmc-pick] .xmc-xlhere');
+    assert.deepEqual(await page.evaluate(() => { const c = document.querySelector('.xmc-card[data-xmc-pick]'); return { orig: c.querySelector(':scope > .xmc-text:not(.xmc-xlate)').hidden, tr: c.querySelector(':scope > .xmc-xlate').hidden, btn: c.querySelector('.xmc-xlhere').textContent, panel: !!document.querySelector('.xmc-view:not(.xmc-out)') }; }), { orig: false, tr: true, btn: 'Show translation', panel: false }, 'the original, in place, no panel');
+    await page.click('.xmc-card[data-xmc-pick] .xmc-xlhere');
+    assert.equal(await page.evaluate(() => document.querySelector('.xmc-card[data-xmc-pick] > .xmc-xlate').hidden), false, 'and the translation again');
   });
 }, 60000);

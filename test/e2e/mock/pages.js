@@ -24,6 +24,15 @@ ${body}
 <script>
 // X's reply box: a text box, a place for attachments, a file input (as X's has) and a Reply button that stays off while an attachment is still "uploading"
 function mountComposer(l,id){
+  if(window.__newx){ /* the new X's reply box (read on real X 2026-12-13): a Base UI portal at the end of <body>, role=dialog data-composer, a plain textarea, a file input, and a Reply button with no test id that is disabled until there are words */
+    let p=document.getElementById('newx-compose'); if(!p){ p=document.createElement('div'); p.id='newx-compose'; p.setAttribute('data-base-ui-portal',''); document.body.append(p); }
+    p.innerHTML='<div role="dialog" data-composer="v1" data-slot="xds-modal-surface" tabindex="-1" style="position:fixed;left:30%;top:10%;width:500px;background:#111;z-index:50"><button type="button" aria-label="Close">x</button><button type="button">Drafts</button><textarea aria-label="Post your reply" placeholder="Post your reply" rows="4"></textarea><div id="newx-att"></div><button type="button" aria-label="Add media">m</button><input type="file" aria-hidden="true" tabindex="-1" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime" style="display:none"><button type="button" data-slot="xds-button" disabled>Reply</button></div>';
+    const ed=p.querySelector('textarea'), b=[...p.querySelectorAll('button')].pop(), fi=p.querySelector('input[type=file]'), at=p.querySelector('#newx-att');
+    let pending=0; const sync=()=>{ b.disabled=pending>0||!(ed.value.trim()||at.children.length); };
+    ed.addEventListener('input',sync);
+    fi.addEventListener('change',()=>{ for(const f of fi.files){ pending++; const d=document.createElement('div'); d.textContent=f.name+':'+f.size+':'+f.type; at.append(d); setTimeout(()=>{ pending--; sync(); }, window.__uploadMs||600); } sync(); });
+    b.addEventListener('click',()=>{ if(b.disabled) return; const r={to:id,text:ed.value}; if(at.children.length) r.files=[...at.children].map(c=>c.textContent); (window.__replies=window.__replies||[]).push(r); p.innerHTML=''; history.back(); });
+    return; }
   l.innerHTML='<div role="dialog"><div data-testid="tweetTextarea_0" role="textbox" contenteditable="true" style="min-height:40px;border:1px solid #888"></div><div data-testid="attachments"></div><input type="file" data-testid="fileInput" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime" style="display:none"><button data-testid="tweetButton" aria-disabled="true">Reply</button></div>';
   const ed=l.querySelector('[data-testid=tweetTextarea_0]'), b=l.querySelector('[data-testid=tweetButton]'), fi=l.querySelector('[data-testid=fileInput]'), at=l.querySelector('[data-testid=attachments]');
   let pending=0; const sync=()=>b.setAttribute('aria-disabled', (pending>0||!(ed.textContent.trim()||at.children.length))?'true':'false');
@@ -63,7 +72,8 @@ function mk(id,i){ const c=document.createElement('div'); c.setAttribute('data-t
    +'<button data-testid="reply" onclick="openComposer(\\''+id+'\\')">r</button><button data-testid="retweet">rt</button>'
    +'<button data-testid="'+(state.liked.has(id)?'unlike':'like')+'" onclick="tog(\\'liked\\',\\''+id+'\\',this,\\'like\\',\\'unlike\\')">l</button>'
    +'<button data-testid="'+(state.bm.has(id)?'removeBookmark':'bookmark')+'" onclick="tog(\\'bm\\',\\''+id+'\\',this,\\'bookmark\\',\\'removeBookmark\\')">b</button></div><a href="/user'+(id%9)+'">profile</a></article>'; return c; }
-function tog(set,id,btn,on,off){ const s=state[set]; if(s.has(id)){s.delete(id);btn.dataset.testid=on}else{s.add(id);btn.dataset.testid=off} if(window.__newxBtn) __newxBtn(btn); __actions.push(set+':'+id); }
+function tog(set,id,btn,on,off){ const s=state[set]; const was=s.has(id); if(was) s.delete(id); else s.add(id); __actions.push(set+':'+id);
+  const show=()=>{ btn.dataset.testid=s.has(id)?off:on; if(window.__newxBtn) __newxBtn(btn); }; if(window.__toggleLag) setTimeout(show,window.__toggleLag); else show(); } /* (__toggleLag: the button shows the change late, as X's did on real X) */
 function openComposer(id){ __actions.push('reply:'+id); history.pushState({}, '', '/compose/post'); mountComposer(document.getElementById('layers'), id); }
 let lastY=0, okSteps=0;
 function render(){ const d=Math.abs(scrollY-lastY); lastY=scrollY; if(d>innerHeight*2) okSteps=0; else if(d>0) okSteps++;
@@ -170,7 +180,7 @@ if(/[?&]dock=1/.test(location.search)){ /* (?dock=1: Grok and Chat as the new X 
 /* A profile's header as the new X has it (read on real X 2026-12-13, x.com/NASA): no box round it and no test ids; the banner link, a box with the
    picture link, More (a Base UI menu trigger), the name, @handle, bio, the items (Joined is a link to /HANDLE/about) and the counts, then a box with
    Message and Follow, each a sibling of the next and of the tab bar. Following is "Unfollow @handle" with the word Following and aria-haspopup="dialog"
-   (seen); the question it opens is a guess of its shape: a dialog in a Base UI portal at the end of <body> with an Unfollow button (not seen: not pressed). */
+   (seen); the question it opens (seen 2026-12-13, answered Cancel): a Base UI portal at the end of <body>, div[role=dialog][data-slot=xds-modal-surface], "Unfollow @handle?", Cancel and Unfollow. */
 { const un=document.querySelector('[data-testid="UserName"]'), col=un&&document.querySelector('[data-testid="primaryColumn"]');
   if(un){ let hdr=un; while(hdr.parentElement!==col) hdr=hdr.parentElement; const who=(/@(\\w+)/.exec(un.textContent)||[])[1];
     const following=!!hdr.querySelector('[data-testid$="-unfollow"]'), hp=hdr.querySelector('a[href$="/header_photo"]');
@@ -186,7 +196,7 @@ if(/[?&]dock=1/.test(location.search)){ /* (?dock=1: Grok and Chat as the new X 
       if(b.id==='newx-msg'){ act('message:'+who); return; }
       if(b.id==='newx-hmore'){ for(const o of document.querySelectorAll('#newx-hmenu')) o.remove(); const r=b.getBoundingClientRect(), m=document.createElement('div'); m.id='newx-hmenu'; m.setAttribute('data-base-ui-portal',''); m.innerHTML='<div style="position:absolute;left:'+Math.round(r.left)+'px;top:'+Math.round(r.bottom+4)+'px;z-index:50"><div role="menu" style="background:#111;color:#fff;padding:8px;width:220px"><div role="menuitem">About this account</div><div role="menuitem">Copy link to profile</div></div></div>'; document.body.append(m); act('more:'+who); setTimeout(()=>document.addEventListener('pointerdown',(ev)=>{ if(!m.contains(ev.target)) m.remove(); },{once:true}),0); return; }
       if(!window.__newxFollowing){ window.__newxFollowing=true; draw(); act('follow:'+who); return; }
-      const q=document.createElement('div'); q.id='newx-unq'; q.setAttribute('data-base-ui-portal',''); q.innerHTML='<div role="alertdialog" aria-modal="true" style="position:fixed;left:40%;top:30%;background:#111;color:#fff;padding:20px;z-index:50;width:260px;min-height:100px"><p>Unfollow @'+who+'?</p><button type="button" id="newx-unyes">Unfollow</button><button type="button" id="newx-unno">Cancel</button></div>'; document.body.append(q);
+      const q=document.createElement('div'); q.id='newx-unq'; q.setAttribute('data-base-ui-portal',''); q.innerHTML='<div role="dialog" data-slot="xds-modal-surface" style="position:fixed;left:40%;top:30%;background:#111;color:#fff;padding:20px;z-index:50;width:260px;min-height:100px"><p>Unfollow @'+who+'?</p><p>Their posts will no longer show up in your Following timeline.</p><button type="button" data-slot="xds-button" id="newx-unno">Cancel</button><button type="button" data-slot="xds-button" id="newx-unyes">Unfollow</button></div>'; document.body.append(q);
       q.querySelector('#newx-unyes').onclick=()=>{ q.remove(); window.__newxFollowing=false; draw(); act('unfollow:'+who); };
       q.querySelector('#newx-unno').onclick=()=>q.remove(); });
   } }
@@ -198,9 +208,9 @@ for(const svg of bar.querySelectorAll('nav a svg')){ const w=document.createElem
    by aria-label ("3 Replies. Reply", "2 reposts. Repost(ed)", "5 Likes. Like(d)", "Bookmark" / "Remove bookmark", "Share") with aria-pressed. Every
    old-style post the stand-in draws is turned into that as it is added; the pages' own toggles call __newxBtn to show the change the new way. */
 window.__newx=true;
-const LBL={reply:['Replies. Reply'],retweet:['reposts. Repost','reposts. Reposted'],unretweet:['reposts. Repost','reposts. Reposted'],like:['Likes. Like','Likes. Liked'],unlike:['Likes. Like','Likes. Liked'],bookmark:['Bookmark','Remove bookmark'],removeBookmark:['Bookmark','Remove bookmark']};
+const LBL={reply:['Replies. Reply'],retweet:['reposts. Repost','reposts. Reposted'],unretweet:['reposts. Repost','reposts. Reposted'],like:['Likes. Like','Likes. Liked'],unlike:['Likes. Like','Likes. Liked'],bookmark:['Bookmarks. Bookmark','Bookmarks. Bookmarked'],removeBookmark:['Bookmarks. Bookmark','Bookmarks. Bookmarked']}; /* (as on real X, seen 2026-12-13) */
 const ON={unretweet:1,unlike:1,removeBookmark:1};
-window.__newxBtn=(b)=>{ const k=b.getAttribute('data-testid'); if(!k||!LBL[k]) return; const on=!!ON[k], l=LBL[k]; b.removeAttribute('data-testid'); if(k!=='reply') b.setAttribute('aria-pressed',String(on)); b.setAttribute('aria-label', /^(bookmark|removeBookmark)$/.test(k)?l[on?1:0]:(k==='reply'?'3 '+l[0]:(/retweet/.test(k)?'2 ':'5 ')+l[on?1:0])); if(/retweet/.test(k)) b.setAttribute('aria-haspopup','menu'); };
+window.__newxBtn=(b)=>{ const k=b.getAttribute('data-testid'); if(!k||!LBL[k]) return; const on=!!ON[k], l=LBL[k]; b.removeAttribute('data-testid'); if(k!=='reply') b.setAttribute('aria-pressed',String(on)); b.setAttribute('aria-label', /^(bookmark|removeBookmark)$/.test(k)?'4 '+l[on?1:0]:(k==='reply'?'3 '+l[0]:(/retweet/.test(k)?'2 ':'5 ')+l[on?1:0])); if(/retweet/.test(k)) b.setAttribute('aria-haspopup','menu'); };
 let seq=0;
 const conv=(art)=>{ if(art.closest('#xmc-root')||art.hasAttribute('data-newx')) return; const tl=[...art.querySelectorAll('a[href*="/status/"]')].find((a)=>a.querySelector('time')); if(!tl) return;
   const id=tl.getAttribute('href').split('/').pop(), p='_R_'+(++seq)+'_', focal=art.getAttribute('tabindex')==='-1';

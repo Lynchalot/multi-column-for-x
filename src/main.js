@@ -827,9 +827,13 @@
     if (t.replyTo && !context) card.append(h('div', { className: 'xmc-dim xmc-reply', textContent: 'Replying to @' + t.replyTo }));
     if (t.segs.length) {
       const long = textLength(t.segs) > 420;
-      card.append(h('div', { className: 'xmc-text' + (long ? ' clamp' : '') + (onlyWords(t) ? ' big' : '') }, renderSegs(t.segs)));
+      const words = h('div', { className: 'xmc-text' + (long ? ' clamp' : '') + (onlyWords(t) ? ' big' : '') }, renderSegs(t.segs));
+      card.append(words);
       if (long) card.append(h('button', { className: 'xmc-more', type: 'button', textContent: 'Show more' }));
-      if (needsTranslation(t)) card.append(h('button', { className: 'xmc-translate', type: 'button', textContent: 'Translate post', title: 'Opens the post and translates it' }));
+      // X sent its own (Grok's) translation with the post: it is shown here at once, as X does with "Show X's own translations" on, and the
+      // button switches between it and the original; without one the button opens the post and translates it there, as before
+      if (needsTranslation(t) && xlateOf(t)) { const b = h('button', { className: 'xmc-translate xmc-xlhere', type: 'button', textContent: 'Translate post' }); card.append(b); wireTranslate(b, words, t); }
+      else if (needsTranslation(t)) card.append(h('button', { className: 'xmc-translate', type: 'button', textContent: 'Translate post', title: 'Opens the post and translates it' }));
     }
     if (t.media.length) {
       const pics = pageLayout().density === 'text' && !t.revealed ? mediaChip(t) : renderMedia(t);
@@ -1797,7 +1801,7 @@
   const FILTER_KEYS = ['filter', 'repostsHome', 'quotesHome', 'repliesHome', 'repostsProfile', 'repostsLists', 'onlyFollowed',
     'hideBlueReplies', 'hideMutedQuotes', 'mutedWords', 'mutedAccounts', 'nsfw', 'seen', 'collapseReposts', 'foldThreads'];
   // everything that changes how a card is built
-  const RENDER_KEYS = ['branding', 'showSource', 'autoplayVideo', 'tallPhotos', 'hoverActions', 'bigText', 'textSize'];
+  const RENDER_KEYS = ['branding', 'showSource', 'autoplayVideo', 'tallPhotos', 'hoverActions', 'bigText', 'textSize', 'autoTranslate'];
   const TEXT_SCALE = { small: 0.92, normal: 1, large: 1.15, xlarge: 1.3 }; // the stylesheet multiplies every text size in posts and the panel by --xmc-ts
   const textScale = () => TEXT_SCALE[settings.textSize] || 1;
   // Fit to screen: the post panel and Reels (not the posts in the columns) grow with the window, from 1 at 1600 px wide to 1.6 at 3400 and over (CSS zoom on the panel)
@@ -2591,6 +2595,7 @@
     location.assign(href); // fallback: a normal page load
   }
 
+  const togglePressed = new Map(); // post id|key -> when this script last pressed that toggle of X's
   async function toggleAction(t, key, onSel, offSel, countKey, quiet) {
     const want = !t.state[key];
     t.state[key] = want;
@@ -2598,9 +2603,17 @@
     updateActions(t);
     const kind = key === 'liked' ? 'like' : 'bookmark';
     let missing = false;
-    const ok = await withReal(t, (art) => {
-      const b = art.querySelector(want ? onSel : offSel);
-      if (b) { fire(b); return true; }
+    const pk = t.id + '|' + key, recent = Date.now() - (togglePressed.get(pk) || 0) < 10000;
+    const ok = await withReal(t, async (art) => {
+      let b = art.querySelector(want ? onSel : offSel);
+      // Pressed here a moment ago and X's button still shows what it was (seen on real X, 2026-12-13: bookmark, then un-bookmark 2 s later, and X's
+      // button still said Bookmark, so nothing was pressed and the post stayed bookmarked): wait for X to catch up; on the new X the button is one
+      // toggle (aria-pressed), so if it never does, it is pressed all the same
+      if (!b && recent) {
+        b = await waitFor(() => { const fresh = findArticle(t.id) || art; return fresh.querySelector(want ? onSel : offSel); }, 2500);
+        if (!b && art.hasAttribute('data-xmc-post')) b = art.querySelector(want ? offSel : onSel);
+      }
+      if (b) { fire(b); togglePressed.set(pk, Date.now()); return true; }
       if (art.querySelector(want ? offSel : onSel)) return true; // X already shows it as wanted (liked on another device, say): nothing to press, and not a missing button
       missing = true; return false;
     });
@@ -2829,11 +2842,12 @@
   // ("See all comments" and the like). It is found by its place (the last cells of the conversation: no post in it, one button, a few
   // words), not by its wording, so it works in any interface language; what it says is kept in the diagnostics.
   function showMoreCell() {
-    const cells = [...document.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    let cells = [...document.querySelectorAll('[data-testid="cellInnerDiv"]')];
+    if (!cells.length) cells = [...document.querySelectorAll('main ul > li')]; // (the new X, seen 2026-12-13: the conversation is a ul of li[data-index], no test ids)
     state.moreProbe = cells.slice(-4).map((c) => (c.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40));
     for (let i = cells.length - 1; i >= 0 && i >= cells.length - 4; i--) {
       const c = cells[i];
-      if (c.querySelector('article, [data-testid="UserCell"], a[href], input, textarea')) continue;
+      if (c.querySelector('article, [role="article"], [data-testid="UserCell"], a[href], input, textarea')) continue;
       const btns = [...c.querySelectorAll('[role="button"], button')];
       const txt = (c.innerText || '').trim();
       if (btns.length === 1 && txt.length >= 4 && txt.length <= 60 && !/spam|offensive|abusive|muted|blocked|sensitive/i.test(txt)) return { btn: btns[0], txt }; // (never the buttons that show what X has hidden)
@@ -2986,8 +3000,26 @@
   // the part both kinds of reply share: press Reply on a (real) post, type, press Send
   // Pictures, a GIF or a video are handed to the file input X's own reply box has (as if chosen there); X then uploads them, and its Reply button
   // comes on only when it has them all (a moment is given for it to go off first), so the button is waited for, and for it to stay on.
+  // X's reply box once it is open: the old X's (test ids) or the new X's (read 2026-12-13: a dialog `[role=dialog][data-composer]` in a Base UI portal, with a
+  // plain textarea, a file input and a Reply button with no test id or label that is `disabled` until there is something to send; on a post's own page the
+  // same box is also under the post). Words are not used to find it, so it works in any language.
+  function replyBox(art) {
+    const old = document.querySelector('[data-testid="tweetTextarea_0"]');
+    if (old) return { editor: old, scope: old.closest('[role="dialog"]') || document, old: true };
+    const dlg = [...document.querySelectorAll('[role="dialog"]')].reverse().find((d) => !d.closest('#xmc-root') && d.querySelector('textarea'));
+    if (dlg) return { editor: dlg.querySelector('textarea'), scope: dlg };
+    const inline = art && art.isConnected && art.querySelector('textarea');
+    if (!inline) return null;
+    let scope = inline;
+    while (scope.parentElement && scope !== art && !scope.querySelector('input[type="file"]')) scope = scope.parentElement;
+    return { editor: inline, scope, inline: true };
+  }
+  const sendButtonIn = (box) => (box.old ? document.querySelector('[data-testid="tweetButton"]')
+    : [...box.scope.querySelectorAll('button')].filter((b) => !b.getAttribute('aria-label') && (b.textContent || '').trim() && !b.getAttribute('aria-haspopup')).pop() || null); // (the last button with words and no label: Reply; Drafts and "Replying to" come before it)
+  const editorText = (ed) => (ed.tagName === 'TEXTAREA' ? ed.value : ed.textContent || '');
+  let curBox = null; // (the box typeAndSend is filling, for attachTo)
   async function attachTo(files) {
-    const input = await waitFor(() => document.querySelector('input[data-testid="fileInput"]'), 4000);
+    const input = await waitFor(() => (curBox && !curBox.old ? curBox.scope.querySelector('input[type="file"]') : document.querySelector('input[data-testid="fileInput"]')), 4000);
     if (!input) return { ok: false, why: 'X’s reply box has no place to attach pictures.' };
     const dt = new DataTransfer();
     for (const f of files) dt.items.add(f);
@@ -3000,17 +3032,25 @@
     files = files || [];
     const rb = art.querySelector('[data-testid="reply"]');
     if (!rb) return { ok: false, why: 'Couldn’t find this post on X’s side.' };
+    const hadDialog = new Set([...document.querySelectorAll('[role="dialog"]')]);
     fire(rb);
-    const editor = await waitFor(() => document.querySelector('[data-testid="tweetTextarea_0"]'), 5000);
-    if (!editor) return { ok: false, why: 'X’s reply box didn’t open.' };
+    // (a new dialog with a text box; failing that, after a moment, the box under a post on its own page, which Reply may only put the cursor in)
+    const box = await waitFor(() => { const b = replyBox(null); return b && (b.old || !hadDialog.has(b.scope)) ? b : null; }, 2500) || await waitFor(() => replyBox(art), 2500);
+    if (!box) return { ok: false, why: 'X’s reply box didn’t open.' };
+    const editor = box.editor;
+    curBox = box;
     editor.focus();
-    document.execCommand('selectAll', false);
+    if (box.old) document.execCommand('selectAll', false); else editor.select();
     if (text) document.execCommand('insertText', false, text);
+    if (text && !box.old && editor.value !== text) { // (insertText did nothing: the value is set as React's own setter would and X is told)
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, text);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (files.length) { const got = await attachTo(files); if (!got.ok) return got; }
     const slow = files.some((f) => /^video\//.test(f.type) || f.type === 'image/gif');
     let since = 0;
     const sendBtn = await waitFor(() => {
-      const b = document.querySelector('[data-testid="tweetButton"]');
+      const b = sendButtonIn(box);
       const dlg = b && b.closest('[role="dialog"]');
       const on = !!b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled && !(dlg && files.length && dlg.querySelector('[role="progressbar"]'));
       if (!on) { since = 0; return null; }
@@ -3020,7 +3060,8 @@
     }, files.length ? (slow ? 120000 : 45000) : 4000);
     if (!sendBtn) return { ok: false, why: files.length ? 'X didn’t finish taking the pictures.' : 'X wouldn’t accept the text.' };
     fire(sendBtn);
-    const closed = await waitFor(() => !document.querySelector('[data-testid="tweetTextarea_0"]'), files.length ? 30000 : 10000);
+    curBox = null;
+    const closed = await waitFor(() => (box.old ? !document.querySelector('[data-testid="tweetTextarea_0"]') : !editor.isConnected || !box.scope.isConnected || (box.inline && !editorText(editor).trim())), files.length ? 30000 : 10000);
     return closed ? { ok: true } : { ok: false, why: 'X didn’t confirm it was sent.' };
   }
   async function postReply(t, text, files) {
@@ -4702,13 +4743,14 @@
     if (tpost && !e.target.closest('a[href], video, .xmc-reveal')) { e.preventDefault(); navigate(tpost.dataset.href, null); return; }
     if (e.target.closest('.xmc-rclose')) { const p = cardEl.querySelector('.xmc-replies'); if (p) p.remove(); updateActions(t); return; }
     if (e.target.closest('.xmc-replies')) return; // links inside comments open normally (new tab); clicking text doesn't open the post
+    if (e.target.closest('.xmc-xlhere')) return; // (translated in place: its own handler)
     if (e.target.closest('.xmc-translate')) { e.preventDefault(); openPostView(t, false, false, { translate: true }); return; } // opens the post's panel and translates it there
     const chip = e.target.closest('.xmc-mediachip');
     if (chip) { t.revealed = true; chip.replaceWith(renderMedia(t)); return; }
     const reveal = e.target.closest('.xmc-reveal');
     if (reveal) { const box = reveal.parentElement; box.classList.remove('sensitive'); reveal.remove(); rewatchVideos(box); return; }
     const more = e.target.closest('.xmc-more');
-    if (more) { cardEl.querySelector('.xmc-text').classList.remove('clamp'); more.remove(); return; }
+    if (more) { for (const w of cardEl.querySelectorAll(':scope > .xmc-text')) w.classList.remove('clamp'); more.remove(); return; } // (and its translation, when one is shown)
     const photo = e.target.closest('[data-lb]');
     if (photo) { e.preventDefault(); if (!photo.closest('.sensitive')) openLightbox(t, Number(photo.dataset.lb)); return; }
     if (e.target.closest('video, .xmc-gif')) return; // native player controls
@@ -4787,7 +4829,7 @@
   }, true);
   let xlatePoint = 0;
   colsEl.addEventListener('pointerover', (e) => { // the Translate button on a card opens the panel: pointing at it for a moment already starts the translation
-    const b = e.target.closest && e.target.closest('.xmc-translate');
+    const b = e.target.closest && e.target.closest('.xmc-translate:not(.xmc-xlhere)');
     if (!b) return;
     const card = b.closest('.xmc-card'), t = card && tweetOf.get(card);
     if (!t) return;
