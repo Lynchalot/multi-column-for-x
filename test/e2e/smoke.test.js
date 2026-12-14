@@ -7447,6 +7447,44 @@ browserTest('the close-up page works for a text-only post (narrower, the grid be
   });
 }, 90000);
 
+browserTest('on the More to explore page the post does not fly in from its card in the columns behind (on a solid page that looks like the page jumping), on opening or on a step: it stays at the top', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
+    // the columns scrolled so the posts after the open one sit far below where the post is shown
+    await page.evaluate(() => { window.__tops = []; const look = () => { const p = document.querySelector('.xmc-view > .xmc-vpanel'); if (p) window.__tops.push(Math.round(p.getBoundingClientRect().top)); if (window.__tops.length < 30) requestAnimationFrame(look); }; requestAnimationFrame(look); });
+    const low = await page.evaluate(() => { const c = window.__xmc.view.cards.slice(0, 40).filter((t) => t.el && t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect().top]).filter(([, y]) => y > 700 && y < 1000); c[0][0].el.querySelector('.xmc-text').click(); return Math.round(c[0][1]); });
+    assert.ok(low > 700, 'opened from a card low on the screen');
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    await page.waitForTimeout(500);
+    let worst = Math.max(...(await page.evaluate(() => window.__tops)).map((y) => Math.abs(y - 16)));
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate(() => {
+        window.__tops = [];
+        const look = () => { const p = document.querySelector('.xmc-view:not(.xmc-out) > .xmc-vpanel'); if (p) window.__tops.push(Math.round(p.getBoundingClientRect().top)); if (window.__tops.length < 30) requestAnimationFrame(look); };
+        requestAnimationFrame(look);
+      });
+      await page.keyboard.press(i < 4 ? 'Shift+ArrowRight' : 'Shift+ArrowLeft');
+      await page.waitForTimeout(700);
+      const tops = await page.evaluate(() => window.__tops);
+      worst = Math.max(worst, ...tops.map((y) => Math.abs(y - 16)));
+    }
+    assert.ok(worst <= 30, 'the post never left the top by more than a nudge (it went ' + worst + ' px)');
+  });
+  // the panel without the page still grows out of its card
+  const off = await e.open('/home/', { width: 2400, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true, exploreMore: false } });
+  await checked(off, async () => {
+    const { page } = off;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
+    await page.evaluate(() => { const c = window.__xmc.view.cards.slice(0, 40).find((t) => t.el && t.el.isConnected && t.el.getBoundingClientRect().top > 700); c.el.querySelector('.xmc-text').click(); });
+    await page.waitForSelector('.xmc-view .xmc-vpanel');
+    assert.match(await page.evaluate(() => document.querySelector('.xmc-view > .xmc-vpanel').style.transition), /transform/);
+  });
+}, 90000);
+
 browserTest('scrolling into posts still on their way: the grey placeholders are only taken away once new posts reach past the foot of the screen (taking them first pulled Firefox’s view up a card’s height)', async (e) => {
   const h = await e.open('/home/', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true }, init: 'window.__delay = 1500' });
   await checked(h, async () => {

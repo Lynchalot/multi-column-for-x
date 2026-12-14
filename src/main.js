@@ -4748,7 +4748,7 @@
       // so the Back button closes the panel; never while X's hidden side is on, or on its way to, a post's page (the entry would be that page)
       if (!state.peek && !state.posting && !onPostPage() && !isModalRoute()) { try { window.history.pushState({ xmcView: true }, '', location.href); } catch { /* ignore */ } }
       else needEntry = true; // a visit is running: the entry is added the moment it has ended, so Back still closes the panel
-      if (!reels) { growFrom(t, panel); watchBlur(); } // (in Reels there is no card to grow out of, and no columns to blur)
+      if (!reels) { if (!el.classList.contains('xmc-explorable')) growFrom(t, panel); watchBlur(); } // (in Reels there is no card to grow out of, and no columns to blur; on the More to explore page the columns are hidden: a post flying in from a card there looked like the page jumping)
     }
     updateActions(t);
     if (carry) {
