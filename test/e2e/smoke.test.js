@@ -2272,6 +2272,27 @@ browserTest('resting on a post starts loading its comments; pictures fade in fro
   });
 }, 90000);
 
+browserTest('near the end of what has loaded, resting on a post does not send X\u2019s page away for its comments: loading more comes first (Zen, five columns: the end came, and waited)', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, cols: 5 } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(800);
+    await page.route('**/HomeTimeline**', async (route) => { await new Promise((r) => setTimeout(r, 6000)); await route.continue().catch(() => {}); }); // (X slow with the next page)
+    const id = await page.evaluate(() => {
+      const sc = document.querySelector('#xmc-root .xmc-scroll') || document.scrollingElement;
+      const cards = window.__xmc.view.cards.filter((x) => x.counts.reply > 0 && x.el && x.el.isConnected);
+      const t = cards[cards.length - 1]; t.el.scrollIntoView({ block: 'center' }); return t.id;
+    });
+    await page.waitForTimeout(900);
+    const box = await page.locator('.xmc-card').filter({ has: page.locator(`a[href$="/status/${id}"]`) }).first().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(60, box.height / 2));
+    await page.waitForTimeout(2000);
+    assert.equal(await page.evaluate((i) => window.__xmc.state.details.has(i) || !!window.__xmc.state.peek, id), false, 'no comment visit near the end');
+    assert.equal(await page.evaluate(() => location.pathname), '/home/');
+  });
+}, 90000);
+
 browserTest('clicking a post while its comments are already being fetched in the background still opens the panel, loads the comments, and leaves X\'s own page hidden', async (e) => {
   const h = await e.open('/home/', { width: 1600, height: 900 });
   await checked(h, async () => {
@@ -3817,6 +3838,23 @@ browserTest('search X from the columns: on a search page your words are in the b
     assert.equal(await p.page.evaluate(() => document.querySelector('.xmc-xsearch').hidden), true, 'a profile: its own search only');
   });
 }, 90000);
+
+browserTest('a Pins tile\u2019s name and picture open that account (they did nothing on Home)', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, homePins: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('.xmc-ptile a.xmc-pin-who');
+    const href = await page.evaluate(() => { const a = document.querySelector('.xmc-ptile a.xmc-pin-who'); a.scrollIntoView({ block: 'center' }); return a.getAttribute('href'); });
+    assert.match(href, /^\/[A-Za-z0-9_]+$/);
+    await page.waitForTimeout(300);
+    const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 10000 }), page.click('.xmc-ptile a.xmc-pin-who span')]); // (as a card's name: profiles open in a new tab, by default)
+    await tab.waitForLoadState('domcontentloaded').catch(() => {});
+    assert.equal(new URL(tab.url()).pathname.replace(/\/$/, ''), href);
+    await tab.close();
+    assert.equal(new URL(page.url()).pathname, '/home/', 'the columns stay as they were');
+  });
+}, 60000);
 
 browserTest('pointing at a Pins tile shows the heart with the number of likes beside it (and no number with counts turned off)', async (e) => {
   for (const counts of [true, false]) {

@@ -436,6 +436,8 @@ html.xmc-hideDiscoverMore :is([aria-label="Discover more"], [aria-label*="Discov
 .xmc-pin-who { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--xmc-muted); min-width: 0; }
 .xmc-pin-who img { width: 22px; height: 22px; border-radius: 50%; flex: none; }
 .xmc-pin-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.xmc-pin-who { color: var(--xmc-muted); text-decoration: none; cursor: pointer; align-self: flex-start; max-width: 100%; min-height: 24px; box-sizing: border-box; }
+a.xmc-pin-who:hover span { text-decoration: underline; }
 .xmc-pin-x { position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; transition: opacity .12s ease; }
 .xmc-pin-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .xmc-pin:hover .xmc-pin-x, .xmc-pin-x:focus-visible { opacity: 1; }

@@ -4252,7 +4252,9 @@
     }
     if (words) open.append(h('span', { className: 'xmc-pin-words' + (m ? '' : ' only'), textContent: words.slice(0, 220) }));
     open.addEventListener('click', (e) => { e.stopPropagation(); if (onOpen) onOpen(t); else openPostView(t, true); });
-    const who = t.author ? h('div', { className: 'xmc-pin-who' }, t.author.avatar ? h('img', { src: t.author.avatar, alt: '', loading: 'lazy' }) : null, h('span', { textContent: t.author.name || '@' + t.author.handle })) : null;
+    // The name and picture go to the account, as on a card (they were words only: a press on them did nothing, seen 2026-12-16)
+    const who = t.author ? h(t.author.handle ? 'a' : 'div', { className: 'xmc-pin-who', ...(t.author.handle ? { href: '/' + t.author.handle, title: '@' + t.author.handle } : {}) }, t.author.avatar ? h('img', { src: t.author.avatar, alt: '', loading: 'lazy' }) : null, h('span', { textContent: t.author.name || '@' + t.author.handle })) : null;
+    if (who && t.author.handle) who.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); e.stopPropagation(); navigate('/' + t.author.handle, t); });
     const pin = h('div', { className: 'xmc-pin' }, open, who);
     pin.dataset.id = t.id;
     if (acts && !t.person) {
@@ -5540,6 +5542,11 @@
     return bgLog.length < 8;
   }
   const bgUsed = () => bgLog.push(Date.now());
+  function nearEnd() { // within three screens of the last post drawn, with more to come: X's page is needed on its list
+    const f = activeFeed();
+    if (!f || f.exhausted || view.caughtUp || f.items.length - view.upto > 20) return false; // (plenty loaded and waiting to be drawn: X's list is not needed now)
+    return state.waitingPage || scroller.scrollTop + scroller.clientHeight > contentBottom() - scroller.clientHeight * 3;
+  }
   // Pointing at a video for a moment plays it, muted; moving away stops it. Pressing on it takes over (sound as you last set it).
   let previewTimer = 0;
   colsEl.addEventListener('pointerover', (e) => {
@@ -5625,7 +5632,7 @@
     hoverTimer = setTimeout(() => {
       if (Date.now() - lastScrollAt < 600 || !card.isConnected || !card.matches(':hover')) return;
       const t = tweetOf.get(card);
-      if (!t || !t.counts.reply || state.details.has(t.id) || prefetching.has(t.id) || state.peek || repliesWaiting || state.posting || postView || !bgAllowed()) return;
+      if (!t || !t.counts.reply || state.details.has(t.id) || prefetching.has(t.id) || state.peek || repliesWaiting || state.posting || postView || nearEnd() || !bgAllowed()) return;
       bgUsed(); prefetching.add(t.id);
       loadReplies(t, { background: true, wanted: () => !postView }).finally(() => prefetching.delete(t.id)); // never ahead of a post you have opened
     }, onButton ? 250 : 400);

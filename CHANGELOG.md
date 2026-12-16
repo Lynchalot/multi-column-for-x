@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.5
+
+- **A Pins tile's name and picture open that account**, the way a name on a column card does (by your "Open posts and profiles" setting: a new tab by default). They did nothing before.
+- **Less waiting at the end of the posts on a wide screen.** Resting the pointer on a post fetches its comments, which sends X's hidden page away to that post, and while it is away X's list cannot load more. Near the end of what has loaded (and with few posts left waiting), that fetch now waits, so loading more comes first. Seen in Zen with five columns: the end came, the screen went blank, and the next posts took seconds.
+- Tests: the tile's name opens the account; no comment fetch near the end (fails on 0.60.4).
+
 ## 0.60.4
 
 - **Search X from the columns.** On a search page your words are in the top bar: change them and press Enter to search again, staying in columns and on the same tab (Latest, Media…). Esc puts back the words you searched. Elsewhere a magnifier in the bar opens the box (a profile keeps its own "search this account" box).
