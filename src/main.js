@@ -598,7 +598,7 @@
     // cards are small: prefer the best rendition up to ~1.3 Mbps, else the smallest available
     return m.mp4.find((v) => v.bitrate <= 1300000 && v.bitrate > 0) || m.mp4[m.mp4.length - 1] || null;
   }
-  function renderVideo(m, t) {
+  function renderVideo(m, t, idle) {
     const gif = m.type === 'gif';
     const src = pickMp4(m);
     if (!src) { // HLS-only: we can't play it here, so link out
@@ -613,7 +613,31 @@
     const goRound = () => { v.loop = gif || v.muted; }; // (a muted video starts again at its end; with its sound on it plays once)
     v.addEventListener('volumechange', goRound); goRound();
     if (auto) { v.dataset.gif = '1'; playObserver.observe(v); }
-    return h('div', { className: 'xmc-video' }, v, gif ? h('span', { className: 'xmc-gif', textContent: 'GIF' }) : null);
+    const box = h('div', { className: 'xmc-video' }, v, gif ? h('span', { className: 'xmc-gif', textContent: 'GIF' }) : null);
+    if (idle && m.thumb) { // (see idleVideo)
+      box.classList.add('xmc-idle');
+      const still = h('img', { className: 'xmc-vstill', src: m.thumb, alt: m.alt || '', decoding: 'async', tabIndex: gif ? -1 : 0, role: gif ? null : 'button', 'aria-label': gif ? null : 'Play video' });
+      box.append(still);
+      v.addEventListener('play', () => wakeVideo(v));
+    }
+    return box;
+  }
+  // A card's video is a <video> the browser draws on a layer of its own, and everything drawn over it (the buttons, the GIF mark) gets layers too:
+  // while the columns scroll, Chrome works out again how all of them overlap, every frame (measured at 3400 px: about half of each frame's work).
+  // So a card's clip that has not played yet is not drawn: its still picture stands in (`.xmc-idle`: the video is visibility: hidden, the same size,
+  // so nothing moves), and the video shows from the moment it plays (a GIF coming on screen, a preview, a press). Pointing and pressing on the
+  // picture do what they do on the video (idleVideoOf).
+  const wakeVideo = (v) => { const b = v && v.parentElement; if (b && b.classList.contains('xmc-idle')) b.classList.remove('xmc-idle'); };
+  const idleVideoOf = (el) => { const b = el && el.closest && el.closest('.xmc-video.xmc-idle'); return b ? b.querySelector('video') : null; };
+  // A card's lone picture: X's 'medium' (1200 px on its long side) unless the card shows it bigger than that on this screen. 'large' (2048 px) in a
+  // 500-px column is three times the pixels to fetch, decode and hand to the graphics card, and pictures landing while you scroll were the
+  // stalls left (measured on real X at 3400 px: frames of 100 ms to 1 s with no script running). The gallery's tiles can be big: 'large' there.
+  function cardPhotoSize(m) {
+    if (galleryOn()) return 'large';
+    if (!view.colPx) view.colPx = Math.round((scroller.clientWidth || innerWidth) / Math.max(1, colCount()));
+    const ratio = clampRatio(m.w, m.h, photoFloor(m)) || 1; // (width over height, as the card shows it)
+    const long = Math.max(view.colPx, view.colPx / ratio) * (window.devicePixelRatio || 1);
+    return long > 1300 ? 'large' : 'medium';
   }
   function renderMedia(t) {
     const list = t.media.slice(0, 4);
@@ -625,13 +649,13 @@
       let node;
       if (m.type === 'photo') {
         box.classList.add('xmc-loading'); // a quiet tint until the picture has arrived, then it fades in
-        node = h('img', { src: photoUrl(m.thumb, n === 1 ? 'large' : 'medium'), alt: m.alt, loading: 'eager', decoding: 'async' }); // the card is only drawn a few screens ahead, so loading now keeps photos from sitting black while you scroll
+        node = h('img', { src: photoUrl(m.thumb, n === 1 ? cardPhotoSize(m) : 'medium'), alt: m.alt, loading: 'eager', decoding: 'async' }); // the card is only drawn a few screens ahead, so loading now keeps photos from sitting black while you scroll
         node.dataset.lb = String(photoIdx++); node.tabIndex = 0; node.setAttribute('role', 'button'); node.setAttribute('aria-label', 'Open photo');
         const arrived = () => box.classList.remove('xmc-loading');
         node.addEventListener('load', arrived); node.addEventListener('error', arrived); setTimeout(arrived, 8000);
         blurFrom.push(node);
       } else {
-        node = renderVideo(m, t);
+        node = renderVideo(m, t, true);
         if (n === 1 && node.querySelector('video')) blurFrom.push(h('img', { src: m.thumb, decoding: 'async' }));
       }
       if (n === 1) box.style.aspectRatio = String(clampRatio(m.w, m.h, photoFloor(m)));
@@ -1360,7 +1384,11 @@
     advance();
   }
   // The post this one quotes, or answers (a quote first): opened in the panel as a press on it is, and Esc comes back to this one
-  const cameFrom = () => (postView ? { t: postView.t, back: postView.back || null } : null);
+  const cameFrom = () => { // (where Esc goes back to; with the More to explore page's scroll place and tiles, so going back lands where you were, as on Pinterest)
+    if (!postView) return null;
+    const ex = postView.el && postView.el.querySelector(':scope > .xmc-explore');
+    return { t: postView.t, back: postView.back || null, y: ex ? postView.el.scrollTop : 0, shown: ex && ex._shown ? ex._shown() : 0, ids: ex && ex._ids ? ex._ids() : null };
+  };
   function openRelated(t) {
     if (lightbox) closeLightbox();
     const host = postView && postView.t === t ? postView.side : t.el;
@@ -1803,7 +1831,7 @@
     if (keyDiag.last && keyDiag.last.at) { keyDiag.last.handled = !!keyDone; keyDiag.last.why = keyDiag.why || (keyDone || settings.keyScheme === 'vim' ? '' : 'the Simple keys have no use for it'); }
     if (keyDone) return;
     if (e.key === 'Escape' && !lightbox && !menuEl && e.target && e.target.matches && e.target.matches('textarea.xmc-cbox')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); return; } // (Esc leaves the comment box first: what is typed stays, the panel stays)
-    if (e.key === 'Escape') { if (lightbox) closeLightbox(); else if (menuEl) closeMenu(); else if (postView) { if (postView.parent) openPostView(postView.parent, true); else if (postView.back) openPostView(postView.back.t, true, false, postView.back.back ? { back: postView.back.back } : undefined); else closePostView(); } }
+    if (e.key === 'Escape') { if (lightbox) closeLightbox(); else if (menuEl) closeMenu(); else if (postView) { if (postView.parent) openPostView(postView.parent, true); else if (postView.back) openPostView(postView.back.t, true, false, { back: postView.back.back || null, restore: postView.back }); else closePostView(); } }
     if (lightbox && e.key === 'ArrowRight') stepLightbox(1);
     if (lightbox && e.key === 'ArrowLeft') stepLightbox(-1);
     if (postView && postView.reels && !lightbox && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !/^(input|textarea|select)$/i.test((e.target || {}).tagName || '')) { // Reels: down for the next post, up for the one before
@@ -1898,6 +1926,7 @@
   }
   function relayout() {
     const n = colCount();
+    view.colPx = 0; // (worked out again on the next picture: cardPhotoSize)
     const lay = pageLayout();
     view.layoutSig = layoutSig();
     colLabel.textContent = String(n);
@@ -4135,9 +4164,16 @@
   // few columns; the columns beside it start at the top, the ones under it start below it, and the whole page scrolls on into more. A gutter
   // on its left and a strip on its right (inside its span) keep room for the previous and next arrows, which placeNav puts just outside it.
   const CLOSE_GUTTER = 64;
-  function exploreGrid(t, el, panel, after, open) { // (t: what the grid is about: the post, or for a reply its post; open: what is shown, left out)
+  function exploreGrid(t, el, panel, after, open, keep) { // (t: what the grid is about: the post, or for a reply its post; open: what is shown, left out;
+    // keep: the ids of the tiles it had, in order, when you come back to it: the same tiles in the same places, then the rest)
     const skip = (x) => open && x.id === open.id;
-    const list = exploreList(t).filter((x) => !skip(x));
+    let list = exploreList(t).filter((x) => !skip(x));
+    if (keep && keep.length) {
+      const by = new Map(list.map((x) => [x.id, x])), first = [];
+      for (const id of keep) { const x = by.get(id) || state.byId.get(id); if (x && !skip(x)) { first.push(x); by.delete(id); } }
+      const firstIds = new Set(first.map((x) => x.id));
+      list = first.concat(list.filter((x) => !firstIds.has(x.id)));
+    }
     if (list.length < 4) return null;
     const body = h('div', { className: 'xmc-pins xmc-explore-pins' });
     const sec = h('section', { className: 'xmc-explore', 'aria-label': 'More to explore' }, body);
@@ -4191,6 +4227,9 @@
     el.addEventListener('scroll', () => { if (nearEnd()) more(); }, { passive: true });
     const tick = setInterval(() => { if (!el.isConnected) { clearInterval(tick); return; } if (g.cols.length && nearEnd()) more(); }, 1000); // (at the very end the wheel makes no scroll: posts that load meanwhile still come in)
     sec._lay = lay;
+    sec._shown = () => g.shown;
+    sec._ids = () => list.slice(0, g.shown).map((x) => x.id);
+    sec._fill = (n) => { while (g.shown < Math.min(n || 0, list.length)) { const was = g.shown; more(); if (g.shown === was) break; } }; // (as many tiles as there were, so the old scroll place exists)
     return sec;
   }
   function newBoard() {
@@ -4743,8 +4782,8 @@
     };
     postView = { t, el, panel, side, parent, syncNav, reels, back: (opts && opts.back) || null };
     if (settings.exploreMore && !reels) { // (a reply too: the grid is about the post it answers)
-      const ex = exploreGrid(parent || t, el, panel, placeNav, t);
-      if (ex) { for (const m of side.querySelectorAll(':scope > .xmc-morefrom')) if (/^More from/.test(m.textContent)) m.remove(); el.classList.add('xmc-explorable'); el.append(ex); ex._lay(); const ro = new ResizeObserver(() => ex._lay()); ro.observe(ex); ro.observe(panel); ex._ro = ro; }
+      const ex = exploreGrid(parent || t, el, panel, placeNav, t, opts && opts.restore && opts.restore.ids);
+      if (ex) { for (const m of side.querySelectorAll(':scope > .xmc-morefrom')) if (/^More from/.test(m.textContent)) m.remove(); el.classList.add('xmc-explorable'); el.append(ex); ex._lay(); if (opts && opts.restore && opts.restore.y > 0) { ex._fill(opts.restore.shown); el.scrollTop = opts.restore.y; } const ro = new ResizeObserver(() => ex._lay()); ro.observe(ex); ro.observe(panel); ex._ro = ro; }
     }
     root.classList.toggle('xmc-reels', reels);
     if (settings.reelsFocus) { applyPanels(); positionTab(); } // (the menu folds and the right panel slides away as Reels comes up)
@@ -5358,11 +5397,12 @@
   // Pointing at a video for a moment plays it, muted; moving away stops it. Pressing on it takes over (sound as you last set it).
   let previewTimer = 0;
   colsEl.addEventListener('pointerover', (e) => {
-    const v = settings.hoverVideo && e.target.closest && e.target.closest('video');
+    const v = settings.hoverVideo && e.target.closest && (e.target.closest('video') || idleVideoOf(e.target));
     if (!v || v.dataset.gif) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
-      if (!v.isConnected || !v.matches(':hover') || !v.paused || v.ended || Date.now() - lastScrollAt < 400) return;
+      if (!v.isConnected || !v.parentElement.matches(':hover') || !v.paused || v.ended || Date.now() - lastScrollAt < 400) return;
+      wakeVideo(v);
       v.muted = true; v.dataset.preview = '1'; v.controls = false; // (no controls while it only previews: nothing native is left to read a press as "pause")
       trace('video', 'preview ' + (v.currentSrc || '').slice(-24));
       v.play().catch(() => { delete v.dataset.preview; v.controls = true; });
@@ -5399,12 +5439,22 @@
       e.preventDefault(); e.stopPropagation();
       const v = snd.closest('.xmc-media').querySelector('video:not([data-gif])');
       if (!v) return;
+      wakeVideo(v);
       delete v.dataset.preview; v.controls = true;
       if (v.muted || !v.volume) { soundOn(v); if (v.paused) v.play().catch(() => {}); } else v.muted = true;
       return;
     }
+    const still = idleVideoOf(e.target);
+    if (still) { e.preventDefault(); e.stopPropagation(); wakeVideo(still); if (still.dataset.gif) return; still.controls = true; still.play().catch(() => {}); return; } // (as a press on the player: it plays, with the sound as you last left it)
     const v = e.target.closest && e.target.closest('video');
     if (v && v.dataset.preview === '1') { e.preventDefault(); e.stopPropagation(); takeOver(v); } // sound on, carrying on
+  }, true);
+  colsEl.addEventListener('keydown', (e) => { // (the still picture is a button: Enter or Space plays the video, as on the player)
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList || !e.target.classList.contains('xmc-vstill')) return;
+    const v = idleVideoOf(e.target);
+    if (!v) return;
+    e.preventDefault(); e.stopPropagation();
+    wakeVideo(v); v.controls = true; v.play().catch(() => {}); v.focus({ preventScroll: true });
   }, true);
   let xlatePoint = 0;
   colsEl.addEventListener('pointerover', (e) => { // the Translate button on a card opens the panel: pointing at it for a moment already starts the translation

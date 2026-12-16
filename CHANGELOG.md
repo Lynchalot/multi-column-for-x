@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.57.0
+- **Smoother scrolling on Home.** A video you haven't played yet now shows as its picture with a play mark; the player itself appears the moment it plays (pointing at it, pressing it, or a GIF coming on screen). Unplayed players made the browser redo work on every frame of scrolling; in tests this roughly halves that work. Pressing, Enter, the sound button and the hover preview work as before.
+- **Lighter pictures in the columns.** A post's single picture now loads at the size your columns actually show (X's medium size in an ordinary column) instead of always the largest. That is about a third of the pixels to fetch and decode, and large pictures arriving were behind the longest pauses measured while scrolling real X. The open post and the picture viewer still use the largest size.
+- **Going back lands where you were in the grid.** Open a tile from far down the More to explore page, then press Esc: the earlier post comes back scrolled to the same place, with the same tiles in the same order, and the tile you opened where it was (as Pinterest does). Before, it came back at the top with the tiles reshuffled.
+
 ## 0.56.0
 - **Video tiles play a preview when you point at them.** On the More to explore page, a video or GIF tile plays muted and on a loop while the pointer rests on it (after a quarter of a second, so sweeping across the grid starts nothing), and stops when the pointer leaves. It uses the smallest file X has. Blurred sensitive tiles and "reduce motion" get no preview.
 

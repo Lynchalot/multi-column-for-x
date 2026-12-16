@@ -347,7 +347,7 @@ browserTest('a muted video goes round again (in the feed and in the panel, unles
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForSelector('.xmc-card video', { timeout: 8000 });
+    await page.waitForSelector('.xmc-card video', { timeout: 8000, state: 'attached' }); // (a clip not yet played is not drawn: its still stands in)
     const state = () => page.evaluate(() => { const v = document.querySelector('.xmc-card video[data-video]'); return { muted: v.muted, loop: v.loop }; });
     assert.deepEqual(await state(), { muted: true, loop: true }, 'it autoplays muted, and loops');
     await page.evaluate(() => { document.querySelector('.xmc-card video[data-video]').muted = false; });
@@ -1605,7 +1605,7 @@ browserTest('a single picture is trimmed to a sensible shape unless you ask for 
   const cap = await e.open('/home/');
   await checked(cap, async () => {
     await e.ready(cap.page);
-    const r = await cap.page.evaluate(() => { const b = document.querySelector('.xmc-media.single:has(img)'); return b ? { cls: b.classList.contains('xmc-cap'), max: getComputedStyle(b).maxHeight } : null; });
+    const r = await cap.page.evaluate(() => { const b = document.querySelector('.xmc-media.single:has(> img)'); return b ? { cls: b.classList.contains('xmc-cap'), max: getComputedStyle(b).maxHeight } : null; });
     assert.ok(r && r.cls && r.max !== 'none', 'trimmed by default');
   });
   const full = await e.open('/home/', { settings: { v: 8, tallPhotos: 'full' } });
@@ -4361,7 +4361,7 @@ browserTest('a video: pressing on its preview turns the sound on, and the speake
     const { page } = h;
     await e.ready(page);
     await page.evaluate(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); let paused = true, ct = 7; Object.defineProperty(v, 'paused', { get: () => paused }); Object.defineProperty(v, 'currentTime', { get: () => ct, set: (x) => { ct = x; } }); v.play = () => { paused = false; return Promise.resolve(); }; v.pause = () => { paused = true; v.dispatchEvent(new Event('pause')); }; v.muted = true; });
-    const vid = page.locator('.xmc-card video:not([data-gif])').first();
+    const vid = page.locator('.xmc-card .xmc-video:has(> video:not([data-gif]))').first(); // (its box: until it has played, its still picture is what is under the pointer)
     await vid.scrollIntoViewIfNeeded();
     await page.waitForTimeout(700);
     await vid.hover();
@@ -4778,6 +4778,32 @@ browserTest('with More to explore off, the post panel offers more from the same 
   });
 }, 90000);
 
+browserTest('a card’s video that has not played is not drawn (its still picture stands in, so scrolling past it is cheap); a press or Enter on the still plays it as a press on the player did; a card’s lone picture is X’s medium size in an ordinary column', async (e) => {
+  const h = await e.open('/home/', { width: 1600, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, hoverVideo: false } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => { for (const v of document.querySelectorAll('.xmc-card video:not([data-gif])')) { let paused = true; Object.defineProperty(v, 'paused', { get: () => paused, configurable: true }); v.play = () => { paused = false; return Promise.resolve(); }; v.pause = () => { paused = true; }; } });
+    const look = (k) => page.evaluate((i) => { const b = document.querySelectorAll('.xmc-card .xmc-video:has(> video:not([data-gif]))')[i]; const v = b.querySelector('video'), st = b.querySelector('.xmc-vstill'); return { idle: b.classList.contains('xmc-idle'), vis: getComputedStyle(v).visibility, still: st ? getComputedStyle(st).display : 'none', mark: getComputedStyle(b, '::after').content !== 'none', playing: !v.paused, controls: v.controls, muted: v.muted }; }, k);
+    const a = await look(0);
+    assert.deepEqual([a.idle, a.vis, a.still, a.mark, a.playing], [true, 'hidden', 'block', true, false], 'not played yet: the still with a play mark, the player not drawn');
+    const box = page.locator('.xmc-card .xmc-video:has(> video:not([data-gif]))').first();
+    await box.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+    await box.click();
+    const b = await look(0);
+    assert.deepEqual([b.idle, b.vis, b.still, b.playing, b.controls, b.muted], [false, 'visible', 'none', true, true, await page.evaluate(() => window.__xmc.settings.videoMuted)], 'a press: the player shows and plays, with its controls and the sound as last set');
+    const n = await page.locator('.xmc-card .xmc-video:has(> video:not([data-gif]))').count();
+    if (n > 1) {
+      await page.locator('.xmc-card .xmc-video:has(> video:not([data-gif]))').nth(1).locator('.xmc-vstill').focus();
+      await page.keyboard.press('Enter');
+      const c = await look(1);
+      assert.deepEqual([c.idle, c.playing], [false, true], 'Enter on the still plays it too');
+    }
+    const sizes = await page.evaluate(() => [...document.querySelectorAll('.xmc-card .xmc-media.single > img')].map((i) => (/name=(\w+)/.exec(i.getAttribute('src')) || [])[1]));
+    assert.ok(sizes.length && sizes.every((x) => x === 'medium'), 'lone pictures in a ' + Math.round(1600 / 3) + '-px column: medium (' + sizes.join(' ') + ')');
+  });
+}, 60000);
+
 browserTest('pointing at a video plays a muted preview, moving away stops it, pressing on it takes over', async (e) => {
   const h = await e.open('/home/');
   await checked(h, async () => {
@@ -4785,7 +4811,7 @@ browserTest('pointing at a video plays a muted preview, moving away stops it, pr
     await e.ready(page);
     // this test browser can't decode H.264, so the player is stood in for: what matters is when play and pause are asked for
     await page.evaluate(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); let paused = true; Object.defineProperty(v, 'paused', { get: () => paused }); v.play = () => { paused = false; return Promise.resolve(); }; v.pause = () => { paused = true; }; });
-    const vid = page.locator('.xmc-card video:not([data-gif])').first();
+    const vid = page.locator('.xmc-card .xmc-video:has(> video:not([data-gif]))').first(); // (its box: until it has played, its still picture is what is under the pointer)
     await vid.scrollIntoViewIfNeeded();
     await page.waitForTimeout(700);
     await vid.hover();
@@ -7544,6 +7570,36 @@ browserTest('on the More to explore page a video tile plays a muted, looping pre
     assert.equal(await tile.locator('video.xmc-pin-vid.on').count(), 1, 'shown over the picture');
     await page.mouse.move(5, 5); await page.waitForTimeout(200);
     assert.equal(await page.locator('.xmc-explore video').count(), 0, 'gone when the pointer leaves');
+  });
+}, 90000);
+
+browserTest('on the More to explore page, a tile opened from far down the grid and then Esc brings you back to the same place in the grid (as on Pinterest), not to its top', async (e) => {
+  const h = await e.open('/home/', { width: 2000, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 8, null, { timeout: 15000 });
+    await page.mouse.move(1000, 600); // (more posts first, so the grid is long)
+    for (let k = 0; k < 40 && (await page.evaluate(() => window.__xmc.view.cards.length)) < 60; k++) { await page.mouse.wheel(0, 900); await page.waitForTimeout(150); }
+    const first = await page.evaluate(() => { const t = window.__xmc.view.cards.find((x) => x.el && x.el.isConnected && x.el.querySelector('.xmc-text') && x.el.getBoundingClientRect().top > 0 && x.el.getBoundingClientRect().top < innerHeight - 200); t.el.querySelector('.xmc-text').click(); return t.id; });
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    await page.mouse.move(1500, 600);
+    for (let i = 0; i < 30 && (await page.evaluate(() => document.querySelector('.xmc-view').scrollTop)) < 2200; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(80); }
+    await page.waitForTimeout(400);
+    const y = await page.evaluate(() => document.querySelector('.xmc-view').scrollTop);
+    assert.ok(y >= 1800, 'scrolled well down the grid (' + y + ')');
+    const tid = await page.evaluate(() => { const p = [...document.querySelectorAll('.xmc-explore .xmc-pin')].find((x) => { const r = x.getBoundingClientRect(); return r.top > 100 && r.bottom < innerHeight - 50; }); p.querySelector('.xmc-pin-open').click(); return p.dataset.id; });
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i, tid, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    assert.ok(await page.evaluate(() => document.querySelector('.xmc-view').scrollTop) < 50, 'the tile’s post opens at the top');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((i) => window.__xmc.postView && window.__xmc.postView.t.id === i, first, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    const back = await page.evaluate(() => document.querySelector('.xmc-view').scrollTop);
+    assert.ok(Math.abs(back - y) < 60, 'back where you were in the grid: ' + back + ' (was ' + y + ')');
+    assert.ok(await page.evaluate((i) => { const p = document.querySelector('.xmc-explore .xmc-pin[data-id="' + i + '"]'); if (!p) return false; const r = p.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }, tid), 'the tile you opened is in view again');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.__xmc.postView, null, { timeout: 5000 });
   });
 }, 90000);
 
