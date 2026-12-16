@@ -4057,6 +4057,30 @@
   const pinWords = (t) => { const x = settings.autoTranslate && xlateOf(t); return x && x.text ? x.text.trim() : pinOwnWords(t); }; // (a tile shows X's translation, as the card does)
   const pinOwnWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
   const pinHeight = (t, w) => { const m = pinPic(t); const pic = m ? Math.min(w * 2.2, w * (m.h || 3) / (m.w || 4)) : 0; const words = pinWords(t); return pic + 36 + (words ? Math.min(4, Math.ceil(words.length / 34)) * 18 + (pic ? 6 : 24) : 0); };
+  // A video or GIF tile plays a muted, looping preview while you point at it (Pinterest does), from the smallest MP4 X gives; not on a
+  // blurred sensitive tile, not with reduced motion. The video is made on pointing and taken away on leaving: a grid of them costs nothing.
+  function pinPreview(pin, m, t) {
+    const src = (m.mp4 || [])[m.mp4.length - 1];
+    if (!src || !src.url) return;
+    let timer = 0, v = null;
+    const stop = () => { clearTimeout(timer); timer = 0; if (v) { try { v.pause(); } catch { /* gone */ } v.removeAttribute('src'); v.load(); v.remove(); v = null; } };
+    pin.addEventListener('pointerenter', () => {
+      if (v || timer || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const box = pin.querySelector('.xmc-pin-pic');
+      if (!box || box.classList.contains('sensitive')) return;
+      timer = setTimeout(() => { // (a short wait: sweeping the pointer over the grid starts nothing)
+        timer = 0;
+        if (!pin.isConnected || !pin.matches(':hover')) return;
+        v = h('video', { className: 'xmc-pin-vid', muted: true, loop: true, playsInline: true, preload: 'auto', src: src.url, poster: m.thumb });
+        v.muted = true; v.dataset.preview = '1';
+        v.addEventListener('playing', () => v && v.classList.add('on'), { once: true });
+        box.append(v);
+        const p = v.play(); if (p && p.catch) p.catch(() => { /* not allowed or not playable: the picture stays */ });
+      }, 260);
+    });
+    pin.addEventListener('pointerleave', stop);
+    pin._stopPreview = stop;
+  }
   function renderPin(t, cur, onOpen, acts) { // acts: Like and Bookmark on the tile when you point at it (More to explore)
     const m = pinPic(t), words = pinWords(t);
     const open = h('button', { type: 'button', className: 'xmc-pin-open', 'aria-label': 'Open the post by ' + ((t.author && t.author.name) || '') });
@@ -4075,6 +4099,7 @@
     pin.dataset.id = t.id;
     if (acts && !t.person) {
       const bar = h('div', { className: 'xmc-pin-acts' }, actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'));
+      if (m && m.type !== 'photo') pinPreview(pin, m, t);
       bar.addEventListener('click', (e) => { // (its own: a press inside the open post's page would otherwise act on the open post)
         const b = e.target.closest('[data-act]'); e.preventDefault(); e.stopPropagation();
         if (!b) return;

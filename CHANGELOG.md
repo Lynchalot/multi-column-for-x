@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.56.0
+- **Video tiles play a preview when you point at them.** On the More to explore page, a video or GIF tile plays muted and on a loop while the pointer rests on it (after a quarter of a second, so sweeping across the grid starts nothing), and stops when the pointer leaves. It uses the smallest file X has. Blurred sensitive tiles and "reduce motion" get no preview.
+
 ## 0.55.0
 - **More to explore shows the most alike posts first**, like Pinterest's "more like this": the same account's posts, then posts that name or quote the same accounts, share hashtags, or share longer words. Posts with nothing in common follow in the feed's order, pictures first.
 - **Like and Bookmark on the tiles.** Point at a tile under an open post and its Like and Bookmark buttons appear at its top right, as on a card. They act on that tile's post, not the open one, and a liked tile keeps its pink heart.

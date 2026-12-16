@@ -1063,6 +1063,10 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-explore .xmc-pin { pointer-events: auto; }
 .xmc-view.xmc-explorable > :is(.xmc-vpanel, .xmc-vnav, .xmc-vkeys) { z-index: 2; }
 .xmc-explore .xmc-pin-who { color: var(--xmc-muted); }
+/* a video tile's preview while pointed at: over the picture, faded in once it plays */
+.xmc-pin-vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .15s ease; pointer-events: none; }
+.xmc-pin-vid.on { opacity: 1; }
+.xmc-pin-pic:has(.xmc-pin-vid.on) .xmc-tile-play { opacity: 0; }
 /* Like and Bookmark on a tile, shown when you point at it (as the card's hover buttons) */
 .xmc-pin-acts { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 6px; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity .12s ease, transform .12s ease; }
 .xmc-pin:hover > .xmc-pin-acts, .xmc-pin:focus-within > .xmc-pin-acts, .xmc-pin-acts:has(.on) { opacity: 1; transform: none; pointer-events: auto; }

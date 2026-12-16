@@ -7519,6 +7519,34 @@ browserTest('More to explore puts the most alike posts first (the same account, 
   });
 }, 90000);
 
+browserTest('on the More to explore page a video tile plays a muted, looping preview while pointed at (the smallest file X gives), and stops and goes when the pointer leaves; a quick sweep over it starts nothing', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => { window.__prev = []; const orig = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (this.dataset.preview) { window.__prev.push({ muted: this.muted, loop: this.loop, src: this.getAttribute('src') }); this.dispatchEvent(new Event('playing')); return Promise.resolve(); } return orig.call(this); }; });
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
+    await page.evaluate(() => window.__xmc.view.cards.find((x) => x.media.length && !x.sensitive).el.querySelector('.xmc-text').click());
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const id = await page.evaluate(() => { const p = [...document.querySelectorAll('.xmc-explore .xmc-pin')].find((x) => x.querySelector('.xmc-tile-play') && !x.querySelector('.sensitive') && x.getBoundingClientRect().top > 0 && x.getBoundingClientRect().bottom < innerHeight); return p && p.dataset.id; });
+    assert.ok(id, 'a video tile in view');
+    const tile = page.locator('.xmc-explore .xmc-pin[data-id="' + id + '"]');
+    const smallest = await page.evaluate((i) => { const all = new Map(window.__xmc.view.cards.map((c) => [c.id, c])); const f = window.__xmc.state.feeds; let t = all.get(i); if (!t) for (const k in f) { t = (f[k].items || []).find((x) => x.id === i); if (t) break; } const m = t.media.find((x) => x.type !== 'photo'); return m.mp4[m.mp4.length - 1].url; }, id);
+    // a sweep across it: nothing
+    await tile.hover(); await page.waitForTimeout(80); await page.mouse.move(5, 5); await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => window.__prev.length), 0, 'a quick pass starts no preview');
+    await tile.hover(); await page.waitForTimeout(500);
+    const prev = await page.evaluate(() => window.__prev);
+    assert.equal(prev.length, 1, 'one preview');
+    assert.deepEqual([prev[0].muted, prev[0].loop], [true, true], 'muted and looping');
+    assert.equal(prev[0].src, smallest, 'from the smallest file');
+    assert.equal(await tile.locator('video.xmc-pin-vid.on').count(), 1, 'shown over the picture');
+    await page.mouse.move(5, 5); await page.waitForTimeout(200);
+    assert.equal(await page.locator('.xmc-explore video').count(), 0, 'gone when the pointer leaves');
+  });
+}, 90000);
+
 browserTest('scrolling into posts still on their way: the grey placeholders are only taken away once new posts reach past the foot of the screen (taking them first pulled Firefox’s view up a card’s height)', async (e) => {
   const h = await e.open('/home/', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true }, init: 'window.__delay = 1500' });
   await checked(h, async () => {
