@@ -479,6 +479,38 @@ var XMCLogic = (function () {
   function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   const xTheme = { LOOKS: X_LOOKS, parseColour, xSlot, themeRole, recolourValue, contrast };
 
+  // How alike two posts are, for "More to explore" (Pinterest's "more like this"): the same account counts most, then accounts they
+  // name or quote, hashtags, and longer words they share. 0 when nothing is shared. Posts are the parser's items (segs, author, quoted).
+  const LIKE_STOP = new Set('about after again also always another because been before being between could does doing during every first from have having here into just like looking made make many more most much never only other over really right same should since some still such than that their them then there these they thing think this those through today very want were what when where which while will with would your yours'.split(' '));
+  function likeBits(t) {
+    if (!t) return null;
+    if (t.__like) return t.__like;
+    const acc = new Set(), tags = new Set(), words = new Set();
+    const hand = (x) => x && String(x).toLowerCase();
+    for (const s of t.segs || []) {
+      if (s.t === 'mention' && s.handle) acc.add(hand(s.handle));
+      else if (s.t === 'tag' && s.tag) tags.add(hand(s.tag));
+      else if (s.t === 'text' && s.v) for (const w of String(s.v).toLowerCase().match(/[\p{L}\p{N}]{5,}/gu) || []) if (!LIKE_STOP.has(w)) words.add(w);
+    }
+    if (t.quoted && t.quoted.author && t.quoted.author.handle) acc.add(hand(t.quoted.author.handle));
+    if (t.replyTo) acc.add(hand(String(t.replyTo).replace(/^@/, '')));
+    const bits = { me: hand(t.author && t.author.handle) || '', acc, tags, words };
+    try { Object.defineProperty(t, '__like', { value: bits, enumerable: false, configurable: true }); } catch { /* frozen: not kept */ }
+    return bits;
+  }
+  function likeness(a, b) {
+    const x = likeBits(a), y = likeBits(b);
+    if (!x || !y) return 0;
+    let n = 0;
+    if (x.me && x.me === y.me) n += 6;
+    if (x.me && y.acc.has(x.me)) n += 3; // (one names or quotes the other)
+    if (y.me && x.acc.has(y.me)) n += 3;
+    for (const k of x.acc) if (y.acc.has(k)) n += 2;
+    for (const k of x.tags) if (y.tags.has(k)) n += 3;
+    let w = 0; for (const k of x.words) if (y.words.has(k) && ++w >= 4) break;
+    return n + w;
+  }
+
   // Why the columns are not up on this tab, in a few words, for the toolbar panel and the diagnostics ('' when they are up).
   // s: { columns, retired, failed, failedBy, failWhy, tickError, eligible, canTry, mainCol, pillHost }
   function offReason(s) {
@@ -493,7 +525,7 @@ var XMCLogic = (function () {
     return why.join('; ');
   }
 
-  const api = { isBookmarksPage, xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, rowNames, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
+  const api = { likeness, isBookmarksPage, xTheme, viewerRoute, attachPlan, featureTracker, CONTROLS, controlSel, rowNames, WORDS, wordPattern, threadPlan, DENSITIES, pageLayout, minColFor, repostLine, collapser, healthIssues, isMediaTab, videoAction, nextPaging, availableViews, isAbsolutePath, classifyResponse, buildDownloadPath, groupThreads, sortReplies, kindOf, routeKind, isPeoplePage, isListPage, isStoryPage, isLikesPage, findWords, findOn, findMatch, findAccounts, modeFor, viewsFor, passes, autoCols, formatFilename, mergeNew, cleanSegment, offReason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

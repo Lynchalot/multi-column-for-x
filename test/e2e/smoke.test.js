@@ -2852,7 +2852,7 @@ browserTest('the rows of icons line up from card to card, and a narrow card neve
 }, 90000);
 
 browserTest('in the panel the "More from" heading looks like the "Comments" heading, and the picture keeps a visible ring when the keyboard is on it', async (e) => {
-  const h = await e.open('/home/', { width: 1500, height: 900 });
+  const h = await e.open('/home/', { width: 1500, height: 900, settings: { v: 13, exploreMore: false } }) /* (the "More from" strip is the panel's without the More to explore page) */;
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -7482,6 +7482,40 @@ browserTest('on the More to explore page the post does not fly in from its card 
     await page.evaluate(() => { const c = window.__xmc.view.cards.slice(0, 40).find((t) => t.el && t.el.isConnected && t.el.getBoundingClientRect().top > 700); c.el.querySelector('.xmc-text').click(); });
     await page.waitForSelector('.xmc-view .xmc-vpanel');
     assert.match(await page.evaluate(() => document.querySelector('.xmc-view > .xmc-vpanel').style.transition), /transform/);
+  });
+}, 90000);
+
+browserTest('More to explore puts the most alike posts first (the same account, then shared accounts, hashtags and words), and a tile shows Like and Bookmark when pointed at, which act on that tile’s post, not the open one', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
+    const open = await page.evaluate(() => { const t = window.__xmc.view.cards.find((x) => x.media.length && !x.sensitive); t.el.querySelector('.xmc-text').click(); return t.id; });
+    await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
+    await page.waitForTimeout(300);
+    // the order: by likeness to the open post, highest first (tiles are placed into the shortest column in that order)
+    const scores = await page.evaluate((i) => { const all = new Map(window.__xmc.view.cards.map((c) => [c.id, c])); const t = all.get(i); return [...document.querySelectorAll('.xmc-explore .xmc-pin')].sort((a, b) => a.dataset.n - b.dataset.n).map((p) => (all.get(p.dataset.id) ? XMCLogic.likeness(t, all.get(p.dataset.id)) : -1)); }, open);
+    const known = scores.filter((n) => n >= 0);
+    assert.ok(known.length >= 8, 'tiles of loaded posts');
+    for (let k = 1; k < Math.min(known.length, 40); k++) assert.ok(known[k] <= known[k - 1], 'most alike first: ' + known.slice(0, 20).join(' '));
+    assert.ok(known[0] >= 6, 'the same person’s post leads: ' + known[0]);
+    // pointing at a tile shows its two buttons
+    const tile = page.locator('.xmc-explore .xmc-pin:has(.xmc-pin-pic)').nth(2);
+    const tid = await tile.getAttribute('data-id');
+    assert.equal(await tile.locator('.xmc-pin-acts').evaluate((b) => getComputedStyle(b).opacity), '0', 'hidden until pointed at');
+    await tile.hover(); await page.waitForTimeout(250);
+    assert.equal(await tile.locator('.xmc-pin-acts').evaluate((b) => getComputedStyle(b).opacity), '1');
+    const n = await page.evaluate(() => (window.__actions || []).length);
+    await tile.locator('[data-act="like"]').click();
+    assert.equal(await tile.locator('[data-act="like"]').evaluate((b) => b.classList.contains('on')), true, 'the heart shows at once, as on a card');
+    await page.waitForFunction((k) => (window.__actions || []).slice(k).some((x) => /^liked:/.test(x)), n, { timeout: 15000 });
+    const done = await page.evaluate((k) => window.__actions.slice(k), n);
+    assert.ok(done.some((x) => x === 'liked:' + tid), 'the tile’s post was liked: ' + done.join(' '));
+    assert.ok(!done.some((x) => x === 'liked:' + open), 'not the open post');
+    await page.waitForFunction((i) => document.querySelector('.xmc-explore .xmc-pin[data-id="' + i + '"] [data-act="like"]').classList.contains('on'), tid, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.__xmc.postView.t.id), open, 'the open post stays open');
+    assert.equal(await page.evaluate(() => document.querySelector('.xmc-vside > .xmc-actions [data-act="like"]').classList.contains('on')), false, 'and is not marked liked');
   });
 }, 90000);
 

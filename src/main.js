@@ -880,7 +880,7 @@
     return card;
   }
   function updateActions(t, card) {
-    const places = card ? [card] : [t.el, postView && postView.t === t ? postView.side : null, postView && postView.t === t ? postView.rail || null : null, postView && postView.t === t ? postView.panel.querySelector('.xmc-vsticky') : null];
+    const places = card ? [card] : [t.el, postView && postView.t === t ? postView.side : null, postView && postView.t === t ? postView.rail || null : null, postView && postView.t === t ? postView.panel.querySelector('.xmc-vsticky') : null, ...(postView && postView.el ? postView.el.querySelectorAll(':scope > .xmc-explore .xmc-pin[data-id="' + CSS.escape(String(t.id)) + '"]') : [])]; // (and its tiles on the More to explore page)
     for (const where_ of places) {
       if (!where_) continue;
       const set = (act, on, n) => {
@@ -4057,7 +4057,7 @@
   const pinWords = (t) => { const x = settings.autoTranslate && xlateOf(t); return x && x.text ? x.text.trim() : pinOwnWords(t); }; // (a tile shows X's translation, as the card does)
   const pinOwnWords = (t) => (t.segs || []).map((x) => (x.t === 'text' ? x.v : x.t === 'url' ? x.label : x.t === 'mention' ? '@' + x.handle : x.t === 'tag' ? '#' + x.tag : '')).join('').trim();
   const pinHeight = (t, w) => { const m = pinPic(t); const pic = m ? Math.min(w * 2.2, w * (m.h || 3) / (m.w || 4)) : 0; const words = pinWords(t); return pic + 36 + (words ? Math.min(4, Math.ceil(words.length / 34)) * 18 + (pic ? 6 : 24) : 0); };
-  function renderPin(t, cur, onOpen) {
+  function renderPin(t, cur, onOpen, acts) { // acts: Like and Bookmark on the tile when you point at it (More to explore)
     const m = pinPic(t), words = pinWords(t);
     const open = h('button', { type: 'button', className: 'xmc-pin-open', 'aria-label': 'Open the post by ' + ((t.author && t.author.name) || '') });
     if (m) {
@@ -4073,6 +4073,15 @@
     const who = t.author ? h('div', { className: 'xmc-pin-who' }, t.author.avatar ? h('img', { src: t.author.avatar, alt: '', loading: 'lazy' }) : null, h('span', { textContent: t.author.name || '@' + t.author.handle })) : null;
     const pin = h('div', { className: 'xmc-pin' }, open, who);
     pin.dataset.id = t.id;
+    if (acts && !t.person) {
+      const bar = h('div', { className: 'xmc-pin-acts' }, actionBtn('like', 'Like'), actionBtn('bookmark', 'Bookmark'));
+      bar.addEventListener('click', (e) => { // (its own: a press inside the open post's page would otherwise act on the open post)
+        const b = e.target.closest('[data-act]'); e.preventDefault(); e.stopPropagation();
+        if (!b) return;
+        Promise.resolve(act(t, b.dataset.act, b)).finally(() => updateActions(t, pin));
+      });
+      pin.append(bar);
+    }
     const save = savePin(t);
     if (save) { save.addEventListener('click', (e) => { e.stopPropagation(); openFolderPicker(t, save); }); pin.append(save); }
     if (cur && cur.board) pin.append(h('button', { type: 'button', className: 'xmc-pin-x', title: 'Take it off this board', 'aria-label': 'Take it off this board', onclick: (e) => { e.stopPropagation(); XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); pin.remove(); libUi.head.querySelector('.xmc-libcount') && (libUi.head.querySelector('.xmc-libcount').textContent = XMCFolders.count(folders, cur.board.id) + ' pins'); toast('Taken off ' + cur.board.name, () => { XMCFolders.toggle(folders, cur.board.id, t); saveFolders(); updateActions(t); libDraw(); }); } }, icon('close')));
@@ -4080,8 +4089,8 @@
     updateActions(t, pin);
     return pin;
   }
-  // Under an open post, as under a pin on Pinterest: scroll down past it into more to explore (what is already loaded: the same person's
-  // posts first, then the feed after this post, then before it; pictures first). A tile opens its post here; Esc comes back to this one.
+  // Under an open post, as under a pin on Pinterest: scroll down past it into more to explore (what is already loaded, most alike first
+  // (XMCLogic.likeness); among equals the same person's posts, then the feed after this post, then before it; pictures first). A tile opens its post here; Esc comes back to this one.
   const EXPLORE_MAX = 240;
   function exploreList(t) {
     const mine = (t.author.handle || '').toLowerCase(), seen = new Set([t.id]), pics = [], words = [];
@@ -4092,7 +4101,10 @@
     for (let k = i - 1; k >= 0; k--) take(cards[k]);
     const f = viewFeed(), ctx = passCtx(); // (then what has loaded but is not drawn yet: the columns under a page stay where they are)
     if (f) for (const x of f.items) if (XMCLogic.passes(x, ctx)) take(x);
-    return pics.concat(words).slice(0, EXPLORE_MAX);
+    // most alike first ("more like this": the same account, accounts and hashtags it names, shared words); a tie keeps the order above
+    const all = pics.concat(words).slice(0, EXPLORE_MAX * 2).map((x, k) => ({ x, k, n: XMCLogic.likeness(t, x) }));
+    all.sort((p, q) => q.n - p.n || p.k - q.k);
+    return all.slice(0, EXPLORE_MAX).map((o) => o.x);
   }
   // The close-up (Pinterest's opened pin): the post sits at the top left of a grid of tiles on the page's own colour, taking the width of a
   // few columns; the columns beside it start at the top, the ones under it start below it, and the whole page scrolls on into more. A gutter
@@ -4119,7 +4131,9 @@
         const x = list[g.shown];
         let k = 0;
         for (let i = 1; i < g.heights.length; i++) if (g.heights[i] < g.heights[k] - 1) k = i;
-        g.cols[k].append(renderPin(x, null, (p) => openPostView(p, true, null, { back: cameFrom() })));
+        const pin = renderPin(x, null, (p) => openPostView(p, true, null, { back: cameFrom() }), true);
+        pin.dataset.n = g.shown; // (its place in the list: the columns hold the tiles out of order)
+        g.cols[k].append(pin);
         g.heights[k] += pinHeight(x, g.w) + PIN_GAP;
       }
     };

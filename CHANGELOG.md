@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.55.0
+- **More to explore shows the most alike posts first**, like Pinterest's "more like this": the same account's posts, then posts that name or quote the same accounts, share hashtags, or share longer words. Posts with nothing in common follow in the feed's order, pictures first.
+- **Like and Bookmark on the tiles.** Point at a tile under an open post and its Like and Bookmark buttons appear at its top right, as on a card. They act on that tile's post, not the open one, and a liked tile keeps its pink heart.
+
 ## 0.54.1
 - Opening a post on the More to explore page no longer flies it in from its card in the columns (hidden behind the page, so it looked like the page jumping). The post simply appears at the top. The panel without the page still grows out of its card.
 

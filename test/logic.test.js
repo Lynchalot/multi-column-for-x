@@ -699,3 +699,20 @@ test('offReason: why the columns are not up, first cause first, and the Columns 
   assert.equal(L.offReason(Object.assign({}, up, { eligible: false })), 'this page is left to X');
   assert.equal(L.offReason(Object.assign({}, up, { eligible: false, canTry: true })), 'X’s own page until the Columns button is pressed');
 });
+
+test('likeness: the same account counts most, then accounts named or quoted, hashtags and shared longer words; nothing shared is 0', () => {
+  const post = (handle, segs, extra) => Object.assign({ id: String(Math.random()), author: { handle }, segs }, extra || {});
+  const txt = (v) => ({ t: 'text', v });
+  const a = post('Alice', [txt('Lovely sunset photography from the mountains '), { t: 'tag', tag: 'Sunset' }, { t: 'mention', handle: 'Bob' }]);
+  assert.equal(L.likeness(a, post('carol', [txt('lunch')])), 0, 'nothing shared');
+  assert.ok(L.likeness(a, post('alice', [txt('lunch')])) >= 6, 'the same account (any case)');
+  assert.ok(L.likeness(a, post('dan', [{ t: 'tag', tag: 'sunset' }])) >= 3, 'a hashtag');
+  assert.ok(L.likeness(a, post('bob', [txt('hi')])) >= 3, 'the account it names');
+  assert.ok(L.likeness(a, post('erin', [txt('hi')], { quoted: { author: { handle: 'alice' } } })) >= 3, 'a post quoting it');
+  const words = L.likeness(a, post('fay', [txt('mountains sunset photography')]));
+  assert.ok(words >= 2 && words <= 4, 'shared words count a little, and at most four: ' + words);
+  assert.equal(L.likeness(a, post('gus', [txt('about their there which would')])), 0, 'common words do not count');
+  assert.ok(L.likeness(a, post('alice', [{ t: 'tag', tag: 'sunset' }])) > L.likeness(a, post('alice', [txt('x')])), 'more shared, more alike');
+  assert.equal(L.likeness(null, a), 0);
+  assert.equal(Object.keys(a).includes('__like'), false, 'what it keeps on a post is not enumerable (posts are copied and saved)');
+});

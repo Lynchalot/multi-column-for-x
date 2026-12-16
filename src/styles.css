@@ -1063,5 +1063,15 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-explore .xmc-pin { pointer-events: auto; }
 .xmc-view.xmc-explorable > :is(.xmc-vpanel, .xmc-vnav, .xmc-vkeys) { z-index: 2; }
 .xmc-explore .xmc-pin-who { color: var(--xmc-muted); }
+/* Like and Bookmark on a tile, shown when you point at it (as the card's hover buttons) */
+.xmc-pin-acts { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 6px; opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity .12s ease, transform .12s ease; }
+.xmc-pin:hover > .xmc-pin-acts, .xmc-pin:focus-within > .xmc-pin-acts, .xmc-pin-acts:has(.on) { opacity: 1; transform: none; pointer-events: auto; }
+.xmc-pin-acts .xmc-act { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, .62); }
+.xmc-pin-acts .xmc-act:hover { background: rgba(0, 0, 0, .8); color: #fff; }
+.xmc-pin-acts .xmc-n { display: none; }
+.xmc-pin-acts .xmc-act[data-act=like].on { color: var(--xmc-like, #f91880); }
+.xmc-pin-acts .xmc-act[data-act=bookmark].on { color: var(--xmc-accent); }
+.xmc-pin:not(:has(.xmc-pin-pic)) > .xmc-pin-acts { top: 6px; right: 6px; }
+@media (prefers-reduced-motion: reduce) { .xmc-pin-acts { transition: none; } }
 .xmc-explore .xmc-pin-words { color: var(--xmc-fg); }
 .xmc-explore .xmc-pin-words.only { background: var(--xmc-surface, var(--xmc-hover)); }
