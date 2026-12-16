@@ -139,6 +139,7 @@ var XMCSettings = (function () {
         { key: 'rightPanel', type: 'select', def: 'shown', label: 'Right panel (search, trends, who to follow)', options: [['shown', 'Shown'], ['hidden', 'Slid away (a tab on the edge brings it back)']] },
         { key: 'hideSidebar', type: 'bool', def: false, label: 'Hide X\u2019s right-hand sidebar (search, trends, who to follow)', native: true },
         { key: 'hideTweetButton', type: 'bool', def: false, label: 'Hide the big \u201cPost\u201d button', native: true },
+        { key: 'offButton', type: 'bool', def: false, label: 'Show a \u201cTurn Columns Off\u201d button in the left menu', help: 'Off: it shows only where the columns are off, to turn them on.' },
         { key: 'navBookmarks', type: 'bool', def: false, label: 'Add Bookmarks to X\u2019s left menu' },
         { key: 'navLikes', type: 'bool', def: false, label: 'Add Likes to X\u2019s left menu' },
         { key: 'navLists', type: 'bool', def: false, label: 'Add Lists to X\u2019s left menu' },
@@ -164,7 +165,7 @@ var XMCSettings = (function () {
     },
     {
       id: 'keys', title: 'Keyboard', custom: 'keys', items: [
-        { key: 'panelKeys', type: 'bool', def: true, label: 'Letter keys', help: 'Simple: only in a panel or the viewer. Vim: on the columns too. Arrow keys are always on.' },
+        { key: 'panelKeys', type: 'bool', def: true, label: 'Letter keys', help: 'Off: no letter does anything. Arrow keys are always on.' },
         { key: 'keyScheme', type: 'select', def: 'classic', label: 'Keys', options: [['classic', 'Simple (A like, S save, W repost: the post you point at or have open)'], ['vim', 'Vim (j k h l, gg, G, f like, r Reels\u2026)']] },
         { key: 'keyEcho', type: 'bool', def: false, label: 'Show each key pressed (Vim keys), bottom left' },
         { key: 'keysAdvance', type: 'bool', def: false, label: 'Move to the next post after the Like, Bookmark or Repost key' },

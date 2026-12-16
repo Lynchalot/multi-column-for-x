@@ -1222,7 +1222,7 @@
     const size = cs.fontSize;
     if (size && pill.style.fontSize !== size) pill.style.fontSize = size;
     if (cs.color && document.documentElement.style.getPropertyValue('--xmc-postfg') !== cs.color) document.documentElement.style.setProperty('--xmc-postfg', cs.color); // (the round Post button's plus takes it)
-    const height = box.height > 30 ? Math.round(box.height) + 'px' : '';
+    const height = box.height > 30 && box.height < 80 ? Math.round(box.height) + 'px' : ''; // (X's Post button read mid-redraw can be hundreds of px tall: copied, ours became a huge circle)
     if (pill.style.minHeight !== height) pill.style.minHeight = height;
     const wide = !compact && box.width > 140 ? Math.round(box.width) + 'px' : ''; // as wide as the Post button
     if (pill.style.width !== wide) pill.style.width = wide;
@@ -1235,7 +1235,7 @@
     if (pill.style.marginLeft !== shift) pill.style.marginLeft = shift;
   }
   function updatePill(show, on) {
-    pill.hidden = !show;
+    pill.hidden = !show || (on && !settings.offButton); // (Turn Columns Off is a setting, off unless chosen: the extension has its own switch, and the button drew the eye. Turn Columns On always shows: it is the way back)
     pill.classList.toggle('off', !on);
     const text = on ? 'Turn Columns Off' : 'Turn Columns On';
     if (pill.dataset.text !== text) { // only touch the DOM when it changes
@@ -1897,6 +1897,7 @@
   // What the last key press met, for Copy diagnostics: a key that does nothing says why (the scheme is off, a box has the focus, the columns are not showing, no
   // binding), and `seen` counting from zero says no key reaches the page at all (the focus is in the browser's own window, or something ahead of us keeps them).
   const keyDiag = { seen: 0, last: null, why: '' };
+  let lettersOffSaid = false; // (said once a page: a letter pressed while the letter keys are switched off)
   const keyEl = (el) => (el && el.tagName ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '') : '');
   function keyNote(e) {
     keyDiag.seen++; keyDiag.why = '';
@@ -1928,8 +1929,12 @@
     // The Simple keys: a plain letter they have no use for is kept from X's page too (as the Vim keys do), while the columns or a panel are up.
     // X's own shortcuts act on its page hidden under the columns: j and k went through its posts unseen, a letter opened one of them (seen on
     // real X, Chrome: the address became a post's), and l would like a post you cannot see. On X's own page (a visit, columns off) they are X's.
-    if (settings.keyScheme !== 'vim' && vimWhere() && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && e.key !== ' ' && !typingIn(e.target) && !(e.target && e.target.closest && e.target.closest('[role="dialog"]:not(#xmc-root *)'))) {
-      e.stopPropagation(); if (keyDiag.last && keyDiag.last.at) keyDiag.last.why = 'the Simple keys have no use for it (kept from X)'; return;
+    // (whatever the keys are set to: with the letter keys switched off the Vim keys let every letter through to X, and nothing on the page said why)
+    if (vimWhere() && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && e.key !== ' ' && !typingIn(e.target) && !(e.target && e.target.closest && e.target.closest('[role="dialog"]:not(#xmc-root *)'))) {
+      e.stopPropagation();
+      if (keyDiag.last && keyDiag.last.at) keyDiag.last.why = (keyDiag.why ? keyDiag.why + '; ' : '') + 'kept from X';
+      if (!settings.panelKeys && !e.repeat && !lettersOffSaid && /^[a-z]$/i.test(e.key)) { lettersOffSaid = true; toast('The letter keys are off. Turn on Letter keys in Settings \u203a Keyboard.'); }
+      return;
     }
     if (e.key === 'Escape' && !lightbox && !menuEl && e.target && e.target.matches && e.target.matches('textarea.xmc-cbox')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); return; } // (Esc leaves the comment box first: what is typed stays, the panel stays)
     if (e.key === 'Escape') { if (lightbox) closeLightbox(); else if (menuEl) closeMenu(); else if (postView) { if (postView.parent) openPostView(postView.parent, true); else if (postView.back) openPostView(postView.back.t, true, false, { back: postView.back.back || null, restore: postView.back }); else closePostView(); } }
@@ -2040,8 +2045,8 @@
     const gs = columns.map((c) => c.lastElementChild).filter((g) => g && g.classList.contains('xmc-ghost'));
     if (!gs.length) return;
     const was = colsEl.offsetHeight;
+    colsEl.style.minHeight = Math.max(was, parseFloat(colsEl.style.minHeight) || 0) + 'px'; // (the floor first: put in after, the page was already shorter for a moment, which at the very end pulled the view up)
     for (const g of gs) g.remove();
-    if (colsEl.offsetHeight < was) colsEl.style.minHeight = was + 'px';
   }
   function syncGhosts(on) {
     if (!on) { clearGhosts(); return; }
@@ -2273,9 +2278,13 @@
     if (asking) state.loaderAt = Date.now();
     // between one answer from X and the next request the spinner stays while the end of what is drawn is on or near the screen: with few posts matching the view (NSFW only) that gap came round with every page and the spinner and the grey cards blinked
     const waiting = asking || (!f.exhausted && !view.caughtUp && !held && Date.now() - (state.loaderAt || 0) < 3000 && contentBottom() < scroller.scrollTop + scroller.clientHeight + innerHeight);
-    loaderEl.hidden = !waiting;
+    // While X has more to give, the end of the feed is always half a screen of room with "Loading more" in its middle: scrolling never meets the end of
+    // the page and stops dead (then springs as the next posts come in), and the note is already there rather than appearing (asked for, 2026-12-16)
+    const reserve = !!view.cards.length && !f.exhausted && !view.caughtUp && !held;
+    loaderEl.classList.toggle('xmc-reserve', reserve);
+    loaderEl.hidden = !(waiting || reserve);
     syncGhosts(waiting && shortestBottom() < scroller.scrollTop + scroller.clientHeight + innerHeight);
-    loaderEl.classList.toggle('xmc-sticky', waiting && contentBottom() < scroller.scrollTop + scroller.clientHeight); // blank space on screen: keep the spinner in view
+    loaderEl.classList.toggle('xmc-sticky', waiting && !reserve && contentBottom() < scroller.scrollTop + scroller.clientHeight); // blank space on screen: keep the spinner in view
     const fl = state.fail && Date.now() - state.fail.at < 90000 ? state.fail : null;
     const narrowed = !!settings.filter && settings.filter !== 'all' && view.cards.length < f.items.length; // (a view that shows some of what has loaded: say how many)
     const loaderMsg = waiting && fl
@@ -4843,7 +4852,9 @@
     const prevBtn = el.querySelector(':scope > .xmc-vnav.prev'), nextBtn = el.querySelector(':scope > .xmc-vnav.next');
     const placeNav = () => {
       if (!el.isConnected) return;
-      const L = panel.offsetLeft, W = panel.offsetWidth, mid = Math.round(panel.offsetTop + panel.offsetHeight / 2 - 20), roomy = L >= 64;
+      // (Fit to screen zooms the panel, and its own offset sizes are unzoomed: times the zoom, or the next arrow sat on the post's words. Not its drawn box: that
+      // is still small while the panel grows open.)
+      const z = fitScale(), L = panel.offsetLeft * z, W = panel.offsetWidth * z, mid = Math.round((panel.offsetTop + panel.offsetHeight / 2) * z - 20), roomy = L >= 64;
       for (const b of [prevBtn, nextBtn]) { b.style.top = mid + 'px'; b.style.marginTop = '0'; b.style.right = 'auto'; }
       if (reels && postView && postView.rail) return; // (they are in the rail)
       if (reels) { // up and down, one above the other, at the right of the post
@@ -5124,6 +5135,15 @@
   }
   // X translates posts in other languages by itself now, with "Show original": when its (hidden) page has already done it for a post, its
   // words are taken from there, so a press on Translate is answered at once and needs no visit. Only what X has translated is taken.
+  // A "translation" that is the post's own words is none: X shows "Show original" a moment before it swaps the translated words in, and the words read in
+  // that gap were kept as the translation ("Translated from Japanese" over the Japanese). Turned away, it is read again once X has swapped them.
+  const xlWords = (x) => String(x || '').replace(/https?:\/\/\S+/g, '').replace(/[\s\u200b]+/g, '').slice(0, 80);
+  function sameAsOwn(id, text) {
+    const t = state.byId.get(id);
+    if (!t || !t.segs) return false;
+    const own = xlWords(t.segs.map((g) => (g.t === 'text' ? g.v : '')).join(''));
+    return !!own && own === xlWords(text);
+  }
   function harvestTranslations() {
     if (!settings.autoTranslate && !state.autoXlate) return;
     const probe = state.autoXlate = state.autoXlate || { taken: 0, ids: [], foreignOnPage: 0, lastAt: 0 };
@@ -5139,7 +5159,7 @@
       const from = translatedFrom(art);
       if (!from && ![...art.querySelectorAll('[role="button"], button')].some((b) => SHOW_ORIGINAL.test((b.textContent || '').trim()))) continue; // (X says it is translated)
       const text = (words.innerText || '').trim();
-      if (!text) continue;
+      if (!text || sameAsOwn(id, text)) continue;
       translations.set(id, { text, from });
       probe.taken++; probe.lastAt = Date.now();
       if (probe.ids.length < 6) probe.ids.push(id);
@@ -5192,14 +5212,14 @@
   // A translation X sent with the post (the new X's Grok translation, `t.xlate`) is taken at once: no visit to X's page, no wait
   const langName = (code) => { try { return code ? new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code) || code : ''; } catch { return code || ''; } };
   function xlateOf(t) {
-    if (!translations.has(t.id) && t.xlate && t.xlate.text) translations.set(t.id, { text: t.xlate.text, from: langName(t.xlate.from) });
+    if (!translations.has(t.id) && t.xlate && t.xlate.text && !sameAsOwn(t.id, t.xlate.text)) translations.set(t.id, { text: t.xlate.text, from: langName(t.xlate.from) });
     return translations.get(t.id);
   }
   // Translations that arrived with a post's own page (a visit for its comments, or one made here for this): kept, and a card in the feed that still
   // shows the plain "Translate post" takes it in place, when doing so moves nothing you are looking at (see feedXlate)
   function takeTranslations(list) {
     for (const x of list) {
-      if (!x || !x.id || !x.xlate || !x.xlate.text || translations.has(x.id)) continue;
+      if (!x || !x.id || !x.xlate || !x.xlate.text || translations.has(x.id) || sameAsOwn(x.id, x.xlate.text)) continue;
       translations.set(x.id, { text: x.xlate.text, from: langName(x.xlate.from) });
       const t = state.byId.get(x.id);
       if (t && t.el) feedXlate.paint.add(t);
@@ -5261,6 +5281,7 @@
         if (res) via = 'comments';
       }
       if (!res || (!res.ok && /find the post/.test(res.why || ''))) { res = await translateVisit(t, root, lap, T0); via = 'visit'; }
+      if (res && res.ok && sameAsOwn(t.id, res.text)) res = { ok: false, why: 'X gave back the same words' };
       if (res && res.ok) { translations.set(t.id, { text: res.text, from: res.from }); featOk('translate'); }
       else if (res && !/find the post/.test(res.why || '')) featFail('translate', res.why || 'no answer');
       (state.translateTimes = state.translateTimes || []).push(Object.assign({ id: t.id, ok: !!(res && res.ok), via, warm: !!(opts && opts.warm), total: Date.now() - T0 }, lap)); // (in the diagnostics: the last few)
@@ -5823,6 +5844,29 @@
   // sidebar for the post page's version ("Relevant people"...) and back, which showed as the sidebar spasming. Show a
   // still copy of it for the duration, and put the real one back once it has settled.
   let sideFreeze = null;
+  // The copy beside the real one can still be laid out apart from it (on real X, 2026-12-16: 12 px further left, 24 px wider, its Turn Columns Off 48 px
+  // higher), and the menu jumped there and back with every visit, which happen as you scroll. So it is put on the real one's box, and then whatever is
+  // still off inside it (the Post button, else the logo, measured in both) is taken up by moving it as a whole.
+  function alignCopy(clone, el) {
+    const er = el.getBoundingClientRect();
+    if (!er.width || !er.height) return;
+    const put = (k, v) => clone.style.setProperty(k, v, 'important');
+    let cr = clone.getBoundingClientRect();
+    if (Math.abs(cr.left - er.left) > 0.5 || Math.abs(cr.top - er.top) > 0.5 || Math.abs(cr.width - er.width) > 0.5 || Math.abs(cr.height - er.height) > 0.5) {
+      put('position', 'fixed'); put('margin', '0'); put('inset', 'auto');
+      put('left', er.left + 'px'); put('top', er.top + 'px'); put('width', er.width + 'px'); put('height', er.height + 'px');
+      put('box-sizing', 'border-box'); put('z-index', getComputedStyle(el).zIndex === 'auto' ? '3' : getComputedStyle(el).zIndex);
+      clone.scrollTop = el.scrollTop;
+      cr = clone.getBoundingClientRect();
+    }
+    const mark = (root, copy) => root.querySelector(copy ? '[data-xmc-tid="SideNav_NewTweet_Button"]' : '[data-testid="SideNav_NewTweet_Button"]') || root.querySelector('a[href="/home"]:not([data-testid]):not([data-xmc-tid]) svg');
+    const a = mark(el, false), b = mark(clone, true);
+    if (!a || !b) return;
+    const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+    if (!ar.width || !br.width) return;
+    const dx = Math.round(ar.left - br.left), dy = Math.round(ar.top - br.top);
+    if ((dx || dy) && Math.abs(dx) < 200 && Math.abs(dy) < 400) put('translate', dx + 'px ' + dy + 'px');
+  }
   function freezeSidebar() {
     if (sideFreeze) return;
     const parts = [];
@@ -5833,7 +5877,17 @@
       for (const x of [clone, ...clone.querySelectorAll('[data-testid], [id]')]) { // (the fold rules need to know the Post button and the account button, so those two are kept under another name)
         const tid = x.getAttribute('data-testid');
         if (tid === 'SideNav_NewTweet_Button' || tid === 'SideNav_AccountSwitcher_Button') x.setAttribute('data-xmc-tid', tid);
-        x.removeAttribute('data-testid'); x.removeAttribute('id');
+        x.removeAttribute('data-testid');
+        const own = x.getAttribute('id');
+        if (own && x.closest('svg')) x.setAttribute('id', own + '-xmccopy'); else x.removeAttribute('id'); // (a drawing's own parts keep theirs, renamed, see below)
+      }
+      // X's new logo is two filled squares cut to shape by clip paths it names by id: with the ids gone the copy drew a plain square where the logo
+      // is, with every visit (seen on real X, 2026-12-16). Its references follow the new names.
+      for (const x of clone.querySelectorAll('svg [clip-path], svg [mask], svg [fill^="url"], svg [filter], svg use')) {
+        for (const at of ['clip-path', 'mask', 'fill', 'filter', 'href', 'xlink:href']) {
+          const v = x.getAttribute(at);
+          if (v && v.includes('#')) x.setAttribute(at, v.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, 'url(#$2-xmccopy)').replace(/^#(.+)$/, '#$1-xmccopy'));
+        }
       }
       clone.id = id;
       clone.removeAttribute('role'); // or the page's own menu lookups would find the copy
@@ -5845,6 +5899,7 @@
       // X, 2026-12-16: "freeze-mismatch", the copy's Post button 520 px higher than the real one's)
       if (el.parentNode) el.after(clone); else document.body.append(clone);
       clone.scrollTop = el.scrollTop;
+      alignCopy(clone, el);
       el.style.setProperty('visibility', 'hidden', 'important');
       parts.push({ clone, el });
     }

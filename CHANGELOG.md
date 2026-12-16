@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.60.2
+
+- **Letters never reach X's hidden page while the columns are up**, whatever the key settings. With Letter keys switched off, every letter went through to X's own shortcuts, which act on its page hidden under the columns (j and k stepped through posts unseen, l could like one).
+- **A letter pressed while Letter keys is off says so once:** "The letter keys are off. Turn on Letter keys in Settings › Keyboard." Before, the keys simply did nothing and nothing said why (reported in Chrome).
+- **With Fit to screen, an open post's next arrow no longer sits on its words.** It was placed by the post's size before the zoom (seen in Pins).
+- **No more "Turn Columns Off" button in the left menu**, unless you choose it (Settings › Navigation & sidebar). It drew the eye, and could balloon into a huge circle when X redrew its Post button. "Turn Columns On" still shows wherever the columns are off, as the way back, and can no longer grow into a circle.
+- **The end of the feed keeps half a screen of room, with "Loading more" in the middle, while X has more to give.** Scrolling no longer runs into the end of the page and stops dead, then springs as the next posts arrive; they fill the room instead (asked for). The room goes once X has no more.
+- The grey placeholders at the very end could pull the view up for a moment as they went: the columns keep their height first now.
+- **The left menu no longer jumps, and the logo no longer turns into a square.** While X's hidden page visits a post (for comments and translations, which also happens as you scroll), a still copy of the menu stands in. On X's new site that copy was laid out 12 px further left, with Turn Columns Off 48 px higher, so the menu jumped there and back. And X's new logo is cut to shape by parts named by id, which the copy had lost, so it showed as a plain square. The copy now takes the menu's exact place and keeps the logo whole.
+- **Translations: "Translated from Japanese" over the Japanese is fixed.** X shows "Show original" a moment before it swaps the translated words in, and the words read in that gap were kept as the translation. They are now turned away and read again once X has swapped them.
+- The help under Letter keys now just says what turning it off does.
+- Tests: letters kept from X with Letter keys off (Vim and Simple), the note, the arrows with Fit to screen, the menu copy's place and logo, and a translation read too early.
+
 ## 0.60.1
 
 - **Pins: pointing at a tile shows the number of likes** beside its heart, so you can see what's popular at a glance. With counts turned off in settings, it's the heart alone.

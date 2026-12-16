@@ -521,6 +521,7 @@ html.xmc-hideDiscoverMore :is([aria-label="Discover more"], [aria-label*="Discov
   border-radius: 9999px; background: var(--xmc-solid, var(--xmc-bg)); color: var(--xmc-fg); font-weight: 600;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--xmc-fg) 35%, transparent), 0 8px 28px rgba(0, 0, 0, .55); z-index: 2; }
 .xmc-loader.xmc-sticky .xmc-spin { width: 18px; height: 18px; }
+.xmc-loader.xmc-reserve { height: max(76px, 50vh); } /* (the room kept at the end while more can load: see renderFeed) */
 .xmc-loader.xmc-sticky { height: 42px; margin-top: 17px; margin-bottom: 17px; } /* (the pill: the same 76px of room as the line, so changing between them moves nothing) */
 
 /* automatic columns keep about one width (at most 20% wider); extra room is margin, and a narrower window drops columns */

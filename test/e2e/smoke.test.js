@@ -3057,7 +3057,7 @@ browserTest('text size: the posts and the panel follow it, live, and the top bar
 }, 90000);
 
 browserTest('settings page: search narrows the list, a changed setting is marked, and Reset puts it back', async (e) => {
-  const o = await e.open('/ext/options.html');
+  const o = await e.open('/ext/options.html', { settings: { offButton: false } }); // (the tests turn the menu button on: here, nothing may start changed)
   await checked(o, async () => {
     const { page } = o;
     await page.waitForSelector('#opt-cols');
@@ -3624,6 +3624,117 @@ browserTest('a profile\u2019s Media tab leaves your Show choice alone (passing o
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xmc.settings')).filter), 'media');
   });
 });
+
+browserTest('with the letter keys switched off, a letter still never reaches X\u2019s hidden page (Vim or Simple), and the first one says how to switch them on', async (e) => {
+  for (const keyScheme of ['vim', 'classic']) {
+    const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, keyScheme, panelKeys: false } });
+    await checked(h, async () => {
+      const { page } = h;
+      await e.ready(page);
+      await page.evaluate(() => { window.__xkeys = []; document.addEventListener('keydown', (ev) => window.__xkeys.push(ev.key)); });
+      await page.mouse.move(900, 500);
+      for (const k of ['j', 'a', 'f']) await page.keyboard.press(k);
+      assert.deepEqual(await page.evaluate(() => window.__xkeys), [], keyScheme + ': no letter reached X');
+      await page.waitForFunction(() => /letter keys are off/i.test((document.getElementById('xmc-toast') || {}).textContent || ''), null, { timeout: 3000 });
+    });
+  }
+});
+
+browserTest('with Fit to screen, the previous and next arrows of an open post sit outside it, not over its words (the next one landed on the text)', async (e) => {
+  for (const pic of [false, true]) {
+    const h = await e.open('/home/', { width: 2000, height: 1100, settings: { v: 13, hintSeen: true, keysHintSeen: true, textSize: 'fit', homePins: true } });
+    await checked(h, async () => {
+      const { page } = h;
+      await e.ready(page);
+      await page.evaluate((pic) => { const t = window.__xmc.view.cards.find((c) => c.el && (pic ? c.media.length : !c.media.length && !c.quote)); t.el.querySelector('.xmc-pin-open').click(); }, pic);
+      await page.waitForSelector('.xmc-view .xmc-vpanel');
+      await page.waitForTimeout(1200);
+      const r = await page.evaluate(() => { const p = document.querySelector('.xmc-view .xmc-vpanel').getBoundingClientRect(), n = document.querySelector('.xmc-view > .xmc-vnav.next').getBoundingClientRect(); return { next: n.left >= p.right + 4, mid: n.top > p.top && n.bottom < p.bottom }; });
+      assert.ok(r.next && r.mid, (pic ? 'picture' : 'words') + ': ' + JSON.stringify(r));
+    });
+  }
+});
+
+browserTest('while X\u2019s hidden page is away on a post, the still copy of the menu sits exactly where the real one is, even when X lays the copy out apart (on real X the menu jumped 48 px with every visit while scrolling, and the logo showed as a square)', async (e) => {
+  const h = await e.open('/home/', { width: 1500, height: 850, settings: { v: 13, commentsIn: 'card', hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(600);
+    // (as X's new site lays out a box beside its menu: further left, wider, and its contents higher)
+    await page.addStyleTag({ content: '#xmc-navfreeze { position: relative !important; left: -12px !important; width: 256px !important; } #xmc-navfreeze nav { margin-top: -48px !important; }' });
+    await page.evaluate(() => { // (X's new logo: filled squares cut to shape by clip paths named by id)
+      const svg = document.querySelector('header[role="banner"] h1 svg, header[role="banner"] a[href="/home"] svg');
+      svg.innerHTML = '<defs><clipPath id="_r_t_-slash"><path d="M0 0h120v240H0z"></path></clipPath></defs><g clip-path="url(#_r_t_-slash)"><rect fill="currentColor" x="20" y="20" width="200" height="200"></rect></g>';
+    });
+    await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue().catch(() => {}); });
+    await page.evaluate(() => { const card = [...document.querySelectorAll('.xmc-card')].find((c) => c.querySelector('[data-act="reply"]')); card.querySelector('[data-act="reply"]').click(); });
+    await page.waitForSelector('#xmc-navfreeze', { timeout: 5000 });
+    const r = await page.evaluate(() => {
+      const box = (x) => { const b = x.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width)]; };
+      const copy = document.getElementById('xmc-navfreeze'), real = document.querySelector('header[role="banner"]');
+      return { copyPost: box(copy.querySelector('[data-xmc-tid="SideNav_NewTweet_Button"]')), realPost: box(real.querySelector('[data-testid="SideNav_NewTweet_Button"]')),
+        copyLogo: box(copy.querySelector('h1 svg, a[href="/home"] svg')), realLogo: box(real.querySelector('h1 svg, a[href="/home"] svg')),
+        refs: [...copy.querySelectorAll('svg [clip-path]')].map((g) => { const m = /#([^)'"]+)/.exec(g.getAttribute('clip-path')); return !!(m && copy.querySelector('[id="' + m[1] + '"]')); }) };
+    });
+    assert.deepEqual(r.copyPost, r.realPost, 'the Post button does not move: ' + JSON.stringify(r));
+    assert.ok(Math.abs(r.copyLogo[0] - r.realLogo[0]) <= 1 && Math.abs(r.copyLogo[1] - r.realLogo[1]) <= 1, 'nor the logo: ' + JSON.stringify(r));
+    assert.ok(r.refs.length && r.refs.every(Boolean), 'and the copy\u2019s logo keeps its clip shapes (or it is a plain square): ' + JSON.stringify(r.refs));
+  });
+}, 90000);
+
+browserTest('X showing Show original a moment before it swaps in the translated words: the post\u2019s own words are not kept as its translation, and the translation is taken once X has swapped them (real X: "Translated from Japanese" over the Japanese)', async (e) => {
+  const h = await e.open('/home/', { settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => {
+      window.__swap = false;
+      const mark = () => {
+        for (const x of document.querySelectorAll('article[data-testid="tweet"]')) {
+          const l = x.querySelector('a[href*="/status/"]'), c = l && window.__xmc.view.cards.find((k) => k.lang === 'ja' && l.getAttribute('href').endsWith('/status/' + k.id));
+          if (!c) continue;
+          if (!x.querySelector('.fake-xl')) { const n = document.createElement('div'); n.className = 'fake-xl'; n.innerHTML = '<span>Translated from Japanese</span> <div role="button">Show original</div>'; x.append(n); }
+          x.querySelector('[data-testid="tweetText"]').textContent = window.__swap ? 'Words that X translated' : c.segs.map((g) => g.v || '').join(''); // (X draws the post's own words until it swaps)
+        }
+      };
+      mark(); window.__xlTimer = setInterval(mark, 100);
+    });
+    await page.waitForTimeout(2000);
+    const before = await page.evaluate(() => { const p = JSON.parse(window.__xmc.diagnostics()).autoTranslate; return p ? p.taken : 0; });
+    assert.equal(before, 0, 'the post\u2019s own words were not taken as its translation');
+    await page.evaluate(() => { window.__swap = true; });
+    await page.waitForFunction(() => { const p = JSON.parse(window.__xmc.diagnostics()).autoTranslate; return p && p.taken >= 1; }, null, { timeout: 6000 });
+    await page.evaluate(() => clearInterval(window.__xlTimer));
+  });
+}, 90000);
+
+browserTest('Turn Columns Off is not in the menu unless chosen in the settings; Turn Columns On still shows where the columns are off, as the way back', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, offButton: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const pill = () => page.evaluate(() => { const p = document.getElementById('xmc-pill'); return { hidden: p.hidden, text: p.dataset.text }; });
+    await page.waitForFunction(() => { const p = document.getElementById('xmc-pill'); return p && !p.hidden && p.dataset.text === 'Turn Columns Off'; }, null, { timeout: 5000 });
+    await page.click('#xmc-pill'); // off for this page
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'), null, { timeout: 8000 });
+    await page.evaluate(() => { window.__xmc.settings.offButton = false; }); // (as the setting is by default)
+    await page.waitForTimeout(800);
+    assert.deepEqual(await pill(), { hidden: false, text: 'Turn Columns On' }, 'the way back is always there');
+    const box = await page.evaluate(() => { const b = document.getElementById('xmc-pill').getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
+    assert.ok(box[1] >= 24 && box[1] <= 80, 'a button, not a circle: ' + box);
+    await page.click('#xmc-pill');
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-on'), null, { timeout: 8000 });
+    await page.waitForTimeout(500);
+    assert.equal((await pill()).hidden, true, 'and with the columns on, no Turn Columns Off');
+  });
+  const off = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, offButton: false } });
+  await checked(off, async () => {
+    await e.ready(off.page);
+    await off.page.waitForTimeout(800);
+    assert.equal(await off.page.evaluate(() => document.getElementById('xmc-pill').hidden), true, 'not shown from the start');
+  });
+}, 90000);
 
 browserTest('pointing at a Pins tile shows the heart with the number of likes beside it (and no number with counts turned off)', async (e) => {
   for (const counts of [true, false]) {
@@ -6940,7 +7051,7 @@ browserTest('a colour theme on X\u2019s own pages: the rules of X\u2019s stylesh
   });
 }, 90000);
 
-browserTest('a view that shows some of what has loaded: the spinner says how many match, stays between one answer and the next request, and the end note says how many', async () => {
+browserTest('a view that shows some of what has loaded: the spinner says how many match, stays (in half a screen of room) while X may have more, and the end note says how many', async () => {
   const few = await setup({ pages: 6, sensEvery: 9 }); // (a post in nine is marked; a few pages, then X has no more)
   if (!few) return;
   try {
@@ -6952,10 +7063,13 @@ browserTest('a view that shows some of what has loaded: the spinner says how man
       await page.evaluate(() => { const st = window.__xmc.state; st.proxyUntil = Date.now() + 120000; st.waitingPage = false; st.loaderAt = Date.now(); });
       await page.waitForTimeout(400);
       assert.equal(await page.evaluate(() => document.querySelector('.xmc-loader').hidden), false, 'still there just after the last request');
-      await page.waitForFunction(() => document.querySelector('.xmc-loader').hidden, null, { timeout: 6000 });
+      await page.waitForTimeout(3500); // (past the gap: nothing is being asked, and X may still have more)
+      const kept = await page.evaluate(() => { const l = document.querySelector('.xmc-loader'); return { hidden: l.hidden, h: l.getBoundingClientRect().height, text: l.textContent, half: innerHeight / 2 }; });
+      assert.ok(!kept.hidden && kept.h >= kept.half - 2 && /Loading more/.test(kept.text), 'the end keeps half a screen with Loading more in it: ' + JSON.stringify(kept));
       // X has no more (the stand-in takes four unanswered nudges and half a minute to say so; say it now)
       await page.evaluate(() => { const x = window.__xmc, f = x.state.feeds.get(x.view.feedKey); x.state.proxyUntil = 0; f.exhausted = true; x.view.upto = f.items.length; });
       await page.waitForFunction(() => [...document.querySelectorAll('.xmc-end')].some((e) => !e.hidden && /That\u2019s everything X has sent \(\d+ of \d+ match\)\./.test(e.textContent)), null, { timeout: 8000 });
+      assert.equal(await page.evaluate(() => document.querySelector('.xmc-loader').hidden), true, 'and the room goes once X has no more');
     });
   } finally { await few.teardown(); }
 }, 120000);
@@ -7967,7 +8081,7 @@ browserTest('on the More to explore page, a tile opened from far down the grid a
   });
 }, 90000);
 
-browserTest('scrolling into posts still on their way: the grey placeholders are only taken away once new posts reach past the foot of the screen (taking them first pulled Firefox’s view up a card’s height)', async (e) => {
+browserTest('scrolling into posts still on their way: taking the grey placeholders away never pulls the view up (it pulled Firefox’s view up a card’s height)', async (e) => {
   const h = await e.open('/home/', { width: 1800, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true }, init: 'window.__delay = 1500' });
   await checked(h, async () => {
     const { page } = h;
@@ -7981,8 +8095,10 @@ browserTest('scrolling into posts still on their way: the grey placeholders are 
           window.__ghostsGone++;
           const viewBottom = s.getBoundingClientRect().top + s.clientHeight;
           const lowest = Math.max(...[...document.querySelectorAll('.xmc-col')].map((c) => { const cards = [...c.children].filter((x) => !x.classList.contains('xmc-ghost')); const last = cards[cards.length - 1]; return last ? last.getBoundingClientRect().bottom : -Infinity; }));
-          const atEnd = s.scrollTop + s.clientHeight >= s.scrollHeight - 4;
-          if (atEnd && lowest < viewBottom - 1 && this.getBoundingClientRect().top < viewBottom) window.__early.push(Math.round(viewBottom - lowest));
+          const top = s.scrollTop, onScreen = this.getBoundingClientRect().top < viewBottom;
+          const out = real.call(this);
+          if (onScreen && s.scrollTop < top - 1) window.__early.push({ pulledUp: Math.round(top - s.scrollTop), lowestAboveFoot: Math.round(viewBottom - lowest) }); // (read straight after: the view clamped to a shorter page)
+          return out;
         }
         return real.call(this);
       };
@@ -7992,7 +8108,7 @@ browserTest('scrolling into posts still on their way: the grey placeholders are 
     await page.waitForTimeout(2500);
     const r = await page.evaluate(() => ({ early: window.__early, gone: window.__ghostsGone, cards: window.__xmc.view.cards.length }));
     assert.ok(r.gone > 0 && r.cards > 40, 'placeholders came and went: ' + JSON.stringify(r));
-    assert.deepEqual(r.early, [], 'no placeholder on screen was taken away before new posts were below it');
+    assert.deepEqual(r.early, [], 'taking a placeholder away never pulled the view up');
   });
 }, 90000);
 
