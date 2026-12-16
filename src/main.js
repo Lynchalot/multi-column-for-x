@@ -965,7 +965,27 @@
 
   // ---------- overlay UI ----------
   const tabsEl = h('div', { className: 'xmc-tabs' });
-  tabsEl.style.display = 'contents';
+  // The tabs are a strip of their own that scrolls sideways when the bar has no room for them all (a home with many pinned lists): the buttons at
+  // the right always stay in the window (they were pushed past its edge, Settings included, at 1300px with eight tabs). The wheel scrolls it;
+  // a fade at an edge says there are more tabs that way; the chosen tab is brought into view.
+  const tabsEdges = () => {
+    const over = tabsEl.scrollWidth > tabsEl.clientWidth + 1;
+    tabsEl.classList.toggle('xmc-tabs-l', over && tabsEl.scrollLeft > 1);
+    tabsEl.classList.toggle('xmc-tabs-r', over && tabsEl.scrollLeft + tabsEl.clientWidth < tabsEl.scrollWidth - 1);
+  };
+  let tabsShown = null;
+  const tabsShow = (b) => { // (by hand: scrollIntoView would move the page around it too)
+    if (!b || tabsEl.scrollWidth <= tabsEl.clientWidth + 1) return;
+    const l = b.offsetLeft - tabsEl.offsetLeft, r = l + b.offsetWidth, pad = 24;
+    if (l - pad < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, l - pad);
+    else if (r + pad > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = r + pad - tabsEl.clientWidth;
+  };
+  tabsEl.addEventListener('scroll', tabsEdges, { passive: true });
+  tabsEl.addEventListener('wheel', (e) => {
+    if (tabsEl.scrollWidth <= tabsEl.clientWidth + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault(); tabsEl.scrollLeft += e.deltaY;
+  }, { passive: false });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => tabsEdges()).observe(tabsEl);
   const btn = (text, title, onclick, cls) => h('button', { textContent: text, title, onclick, type: 'button', className: cls || '' });
   const VIEW_LABELS = { all: () => 'Everything', posts: () => 'Posts only', reposts: () => T('reposts'), quotes: () => T('quotes'), replies: () => 'Replies', media: () => 'Media', nsfw: () => 'NSFW only', photos: () => 'Photos', videos: () => 'Videos' };
   const viewEls = {};
@@ -1304,7 +1324,7 @@
     const feed = activeFeed();
     const split = mediaSplit();
     const views = split ? ['all'] : XMCLogic.availableViews(where(), settings, feed ? feed.items : [], settings.filter, { mediaTab: XMCLogic.isMediaTab(location.pathname) });
-    if (!views.includes(settings.filter)) { settings.filter = 'all'; save(); }
+    if (!split && !XMCLogic.isMediaTab(location.pathname) && !views.includes(settings.filter)) { settings.filter = 'all'; save(); } // (a Media tab has its own Photos / Videos and only 'all' here: it left your Show choice alone, and passing one wiped it everywhere: Home's Show: Media came back as Everything)
     for (const key of Object.keys(viewEls)) {
       const el = viewEls[key];
       el.hidden = split || !views.includes(key);
@@ -1387,6 +1407,8 @@
       return true;
     }
     let t = lightbox ? lightbox.t : postView ? postView.t : null;
+    // (on the columns: the post you point at, as a press on its own button would; with no post under the pointer the key does nothing)
+    if (!t && kind && kind !== 'open' && vimWhere() === 'columns') { const p = hoverCard(); if (p) { t = p; flashCard(p); } }
     if (!t && kind === 'download') { // a video in the browser's own full screen shows nothing of ours, but the key can still save it
       const fe = document.fullscreenElement, card = fe && fe.tagName === 'VIDEO' && fe.closest('.xmc-card');
       t = card ? tweetOf.get(card) || null : null;
@@ -1398,6 +1420,12 @@
     return true;
   }
   // like, bookmark, repost, reply, share, download for a post: from the panel or viewer, and (Vim keys) from the marked card
+  // a short ring on the post a key acted on, so you see which one it was (the Simple keys have no ring of their own)
+  function flashCard(t) {
+    const el = t && t.el; if (!el) return;
+    clearTimeout(el._xmcFlash); el.classList.remove('xmc-kfade'); el.classList.add('xmc-kflash');
+    el._xmcFlash = setTimeout(() => { el.classList.replace('xmc-kflash', 'xmc-kfade'); el._xmcFlash = setTimeout(() => el.classList.remove('xmc-kfade'), 250); }, 450); // (shown at once, held, then a short fade)
+  }
   function postKeyAction(kind, t) {
     if (t.person) return; // (like, repost and the rest are for posts)
     const comment = !!(postView && postView.parent && postView.t === t); // a comment in the panel: its own buttons, X's page has none for it
@@ -1611,6 +1639,7 @@
   // for a post is for the post pointed at, with no need to aim at its button. The keys win for a moment after one is pressed, and a few pixels of drift are not a move.
   const pointerAt = { x: 0, y: 0, in: false }, hoverAt = { x: -99, y: -99, timer: 0 };
   const HOVER_QUIET = 1200;
+  const VIM_MOVES = new Set(['down', 'up', 'left', 'right', 'top', 'bottom', 'halfDown', 'halfUp', 'pageDown', 'pageUp', 'cardUp', 'cardLeft', 'cardDown', 'cardRight', 'tabPrev', 'tabNext', 'newPosts']);
   function hoverCard() { // the card under the pointer (always on screen)
     if (!pointerAt.in) return null;
     const el = document.elementFromPoint(pointerAt.x, pointerAt.y), card = el && el.closest && el.closest('.xmc-card, .xmc-ptile'), t = card && tweetOf.get(card);
@@ -1623,7 +1652,12 @@
     const dx = e.clientX - hoverAt.x, dy = e.clientY - hoverAt.y;
     if (dx * dx + dy * dy < 36) return; // (the browser repeats a move when the page scrolls under the pointer: that is not one)
     hoverAt.x = e.clientX; hoverAt.y = e.clientY;
-    if (!hoverFree()) return;
+    if (!hoverFree()) {
+      // (a real move during the pause after a key: once the pause is over, the ring goes to what the pointer is on, without waiting for another move)
+      const left = HOVER_QUIET - (Date.now() - vk.at);
+      if (vimOn() && left > 0 && left <= HOVER_QUIET) { clearTimeout(hoverAt.timer); hoverAt.timer = setTimeout(() => { if (!hoverFree() || !pointerAt.in) return; const t = hoverCard(); if (t && t !== state.kcard) mark(t, false); }, left + 20); }
+      return;
+    }
     const card = e.target.closest && e.target.closest('.xmc-card, .xmc-ptile'), t = card && tweetOf.get(card);
     if (t && t !== state.kcard && view.cards.includes(t)) mark(t, false);
   }, { passive: true });
@@ -1833,7 +1867,10 @@
     if (settings.keyEcho) vimHud(XMCKeys.label(toks), 700);
     if (e.repeat && !(VIM_REPEAT.has(r.act) && (where === 'columns' || where === 'panel'))) return true;
     markSync();
-    if (where === 'columns') vk.at = Date.now();
+    // (the mouse waits a moment only after a key that moves the ring or the page: a mouse resting there would take the ring back at once.
+    // Like, save, repost and the rest leave the ring where it is, so the mouse is free straight after them: pointing at the next post
+    // right after a like ringed nothing until the mouse moved again, 1.2 s later)
+    if (where === 'columns' && VIM_MOVES.has(r.act)) vk.at = Date.now();
     vk.tok = toks.join(' '); vk.rep = !!e.repeat;
     vimDo(r.act, where);
     return true;
@@ -1888,6 +1925,12 @@
     const keyDone = settings.keyScheme === 'vim' ? vimKey(e) : (panelKey(e) || feedKey(e));
     if (keyDiag.last && keyDiag.last.at) { keyDiag.last.handled = !!keyDone; keyDiag.last.why = keyDiag.why || (keyDone || settings.keyScheme === 'vim' ? '' : 'the Simple keys have no use for it'); }
     if (keyDone) return;
+    // The Simple keys: a plain letter they have no use for is kept from X's page too (as the Vim keys do), while the columns or a panel are up.
+    // X's own shortcuts act on its page hidden under the columns: j and k went through its posts unseen, a letter opened one of them (seen on
+    // real X, Chrome: the address became a post's), and l would like a post you cannot see. On X's own page (a visit, columns off) they are X's.
+    if (settings.keyScheme !== 'vim' && vimWhere() && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && e.key !== ' ' && !typingIn(e.target) && !(e.target && e.target.closest && e.target.closest('[role="dialog"]:not(#xmc-root *)'))) {
+      e.stopPropagation(); if (keyDiag.last && keyDiag.last.at) keyDiag.last.why = 'the Simple keys have no use for it (kept from X)'; return;
+    }
     if (e.key === 'Escape' && !lightbox && !menuEl && e.target && e.target.matches && e.target.matches('textarea.xmc-cbox')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); return; } // (Esc leaves the comment box first: what is typed stays, the panel stays)
     if (e.key === 'Escape') { if (lightbox) closeLightbox(); else if (menuEl) closeMenu(); else if (postView) { if (postView.parent) openPostView(postView.parent, true); else if (postView.back) openPostView(postView.back.t, true, false, { back: postView.back.back || null, restore: postView.back }); else closePostView(); } }
     if (lightbox && e.key === 'ArrowRight') stepLightbox(1);
@@ -2404,7 +2447,7 @@
   const nativeScrollTo = window.scrollTo.bind(window), nativeScrollBy = window.scrollBy.bind(window);
   window.scrollTo = (...a) => { ownScrollAt = Date.now(); return nativeScrollTo(...a); }; // (what this script does to X's page is not a key's doing)
   window.scrollBy = (...a) => { ownScrollAt = Date.now(); return nativeScrollBy(...a); };
-  document.addEventListener('keydown', (e) => {
+  window.addEventListener('keydown', (e) => { // (on the window, as the keys' own handler: a letter kept from X's page stops at the window, and must still count here)
     const t = e.target, editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
     if (e.isTrusted && !editable && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || /^(PageUp|PageDown|Home|End)$/.test(e.key))) keyAt = Date.now();
   }, true);
@@ -5699,6 +5742,9 @@
       b.classList.toggle('on', i === state.sel);
     });
     for (const extra of have.slice(want.length)) extra.remove();
+    tabsEdges();
+    const on = tabsEl.querySelector(':scope > .on');
+    if (on && on !== tabsShown) { tabsShown = on; tabsShow(on); } // (once each time the chosen tab changes: a scroll of yours is not undone)
   }
   function pressTab(b) {
     const i = Number(b.dataset.tab);
@@ -6200,7 +6246,10 @@
       a.dataset.xmcNamed = named;
       for (const el of [a, ...a.querySelectorAll('[data-testid], [id]')]) { el.removeAttribute('data-testid'); el.removeAttribute('id'); }
       a.setAttribute('href', href); a.setAttribute('aria-label', x.label); a.removeAttribute('aria-current'); a.dataset.xmcNav = x.key;
-      const svg = a.querySelector('svg');
+      // (X's new site can draw an entry with two icons, one shown on its own page: the copy keeps one, ours; with the second left, X's
+      // magnifier showed on Bookmarks, Likes and Lists, copied from Explore while a search was open: seen on real X, 2026-12)
+      const svgs = [...a.querySelectorAll('svg')], svg = svgs[0];
+      for (const extra of svgs.slice(1)) extra.remove();
       if (svg) {
         svg.setAttribute('viewBox', '0 0 24 24');
         svg.replaceChildren(...[...icon(x.icon).children]);

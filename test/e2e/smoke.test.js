@@ -3502,6 +3502,147 @@ browserTest('folded to icons, the icons stay where they are and in view when X\'
   });
 }, 90000);
 
+browserTest('Vim keys: right after a like (f), pointing at another post rings it at once; after a key that moves the ring, a move of the mouse during the pause still lands once it is over', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, keyScheme: 'vim' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(500);
+    const ring = () => page.evaluate(() => window.__xmc.state.kcard && window.__xmc.state.kcard.id);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.xmc-card')].map((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 30, id: (window.__xmc.view.cards.find((t) => t.el === c) || {}).id }; }).filter((c) => c.y > 100 && c.y < 900));
+    const A = cards[0], B = cards.find((c) => Math.abs(c.x - A.x) > 200), C = cards.find((c) => c !== A && c !== B && Math.abs(c.x - B.x) > 200);
+    await page.mouse.move(A.x, A.y); await page.mouse.move(A.x + 10, A.y + 5, { steps: 2 });
+    await page.waitForFunction((id) => window.__xmc.state.kcard && window.__xmc.state.kcard.id === id, A.id, { timeout: 3000 });
+    await page.keyboard.press('f');
+    await page.waitForTimeout(200);
+    await page.mouse.move(B.x, B.y, { steps: 6 }); await page.mouse.move(B.x + 10, B.y + 5, { steps: 2 });
+    await page.waitForTimeout(200);
+    assert.equal(await ring(), B.id, 'the post pointed at right after the like has the ring');
+    await page.keyboard.press('j'); // (moves the page: the mouse waits a moment)
+    await page.mouse.move(C.x, C.y, { steps: 6 }); await page.mouse.move(C.x + 10, C.y + 5, { steps: 2 });
+    await page.waitForTimeout(1600);
+    const under = await page.evaluate(([x, y]) => { const c = document.elementFromPoint(x, y); const el = c && c.closest('.xmc-card'); return el && (window.__xmc.view.cards.find((t) => t.el === el) || {}).id; }, [C.x + 10, C.y + 5]);
+    assert.equal(await ring(), under, 'once the pause is over the ring is on the post under the pointer, with no further move');
+  });
+});
+
+browserTest('with many tabs (a home with pinned lists) the tabs scroll sideways and every button at the right of the bar stays in the window (seen on real X: Settings past the edge at 1300px with eight tabs)', async (e) => {
+  const h = await e.open('/home/', { width: 1309, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="primaryColumn"] [role="tablist"]'), tpl = list.querySelector('[role="tab"]'), host = tpl.closest('[role="presentation"]') || tpl;
+      for (const n of ['Incel Talk', 'Fascism', 'Aesthetics', 'Chud', 'Fit Folds', 'Long list name here', 'Another list']) {
+        const c = host.cloneNode(true), t = c.matches('[role=tab]') ? c : c.querySelector('[role=tab]'); t.removeAttribute('aria-selected');
+        const sp = [...t.querySelectorAll('span')].filter((x) => !x.children.length).pop() || t; sp.textContent = n; host.parentElement.append(c);
+      }
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-tabs > button').length >= 8, null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => {
+      const root = document.getElementById('xmc-root').getBoundingClientRect(), t = document.querySelector('.xmc-tabs');
+      const out = [...document.querySelectorAll('.xmc-bar1 > button')].filter((b) => b.getBoundingClientRect().width && !b.closest('.xmc-tabs')).filter((b) => b.getBoundingClientRect().right > root.right + 1).map((b) => b.className);
+      return { out, over: t.scrollWidth > t.clientWidth, fade: t.classList.contains('xmc-tabs-r') };
+    });
+    assert.deepEqual(m, { out: [], over: true, fade: true }, 'no button past the edge; the tabs scroll, with a fade');
+    const box = await page.locator('.xmc-tabs').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(() => document.querySelector('.xmc-tabs').scrollLeft > 0, null, { timeout: 3000 });
+  });
+});
+
+browserTest('with the Simple keys, a letter they have no use for does not reach X\u2019s own shortcuts while the columns are up (X\u2019s j, k and l acted on its hidden page: a post opened unseen, a like on a post you cannot see); with the columns off, it does', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, keyScheme: 'classic' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(() => { window.__xkeys = []; document.addEventListener('keydown', (ev) => window.__xkeys.push(ev.key)); }); // (as X listens for its shortcuts)
+    await page.mouse.move(900, 500);
+    for (const k of ['j', 'k', 'l', 'o', 'b']) await page.keyboard.press(k);
+    await page.keyboard.press('PageDown'); // (not a letter: still the browser's and the page's)
+    assert.deepEqual(await page.evaluate(() => window.__xkeys), ['PageDown'], 'no letter reached X');
+    await page.locator('#xmc-pill').click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmc-on'));
+    await page.evaluate(() => { window.__xkeys = []; document.body.focus(); });
+    await page.keyboard.press('j');
+    assert.deepEqual(await page.evaluate(() => window.__xkeys), ['j'], 'with the columns off, X has its keys');
+  });
+});
+
+browserTest('the Simple keys act on the post you point at in the columns (A like, again to undo, S save), and on nothing when the pointer is on no post', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, keyScheme: 'classic' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const c = await page.evaluate(() => { const el = [...document.querySelectorAll('.xmc-card')].find((x) => { const r = x.getBoundingClientRect(); return r.top > 120 && r.bottom < 900; }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: (window.__xmc.view.cards.find((t) => t.el === el) || {}).id }; });
+    const st = () => page.evaluate((id) => { const t = window.__xmc.view.cards.find((x) => x.id === id); return { liked: !!t.state.liked, saved: !!t.state.bookmarked }; }, c.id);
+    await page.mouse.move(c.x, c.y);
+    await page.keyboard.press('a');
+    await page.waitForFunction((id) => window.__xmc.view.cards.find((x) => x.id === id).state.liked, c.id, { timeout: 5000 });
+    await page.keyboard.press('a');
+    await page.waitForFunction((id) => !window.__xmc.view.cards.find((x) => x.id === id).state.liked, c.id, { timeout: 5000 });
+    await page.keyboard.press('s');
+    await page.waitForFunction((id) => window.__xmc.view.cards.find((x) => x.id === id).state.bookmarked, c.id, { timeout: 5000 });
+    await page.keyboard.press('s');
+    await page.waitForFunction((id) => !window.__xmc.view.cards.find((x) => x.id === id).state.bookmarked, c.id, { timeout: 5000 });
+    // the pointer off the posts (on the bar): a does nothing to any post
+    const before = await page.evaluate(() => window.__xmc.view.cards.filter((t) => t.state.liked).length);
+    const bar = await page.locator('.xmc-bar1').boundingBox();
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height - 4);
+    await page.keyboard.press('a');
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.__xmc.view.cards.filter((t) => t.state.liked).length), before);
+    assert.deepEqual(await st(), { liked: false, saved: false });
+  });
+});
+
+browserTest('the extra menu entries (Bookmarks, Likes, Lists) show their own icon even when X draws the link they are copied from with two (its new site, on a search: the magnifier showed on all three)', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, navBookmarks: true, navLikes: true, navLists: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('[data-xmc-nav="navBookmarks"]');
+    await page.evaluate(() => { // the Explore link as X draws it on a search: a second icon in it
+      const ex = document.querySelector('nav a[href^="/explore"]'), svg = ex.querySelector('svg');
+      svg.after(svg.cloneNode(true));
+      document.querySelectorAll('[data-xmc-nav]').forEach((a) => a.remove()); // (made again from it, as when X draws its menu anew)
+    });
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-nav]').length >= 3, null, { timeout: 8000 });
+    const icons = await page.evaluate(() => [...document.querySelectorAll('[data-xmc-nav]')].map((a) => a.querySelectorAll('svg').length));
+    assert.ok(icons.every((n) => n === 1), 'one icon each: ' + JSON.stringify(icons));
+  });
+});
+
+browserTest('a profile\u2019s Media tab leaves your Show choice alone (passing one set Home\u2019s Show: Media back to Everything, for good)', async (e) => {
+  const h = await e.open('/user/media/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, filter: 'media' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xmc.settings')).filter), 'media');
+  });
+});
+
+browserTest('pointing at a Pins tile shows the heart with the number of likes beside it (and no number with counts turned off)', async (e) => {
+  for (const counts of [true, false]) {
+    const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, homePins: true, counts } });
+    await checked(h, async () => {
+      const { page } = h;
+      await e.ready(page);
+      await page.waitForSelector('.xmc-ptile .xmc-pin-pic');
+      const r = await page.evaluate(() => { const p = [...document.querySelectorAll('.xmc-ptile')].find((x) => x.querySelector('.xmc-pin-pic') && x.querySelector('[data-act=like] .xmc-n').textContent); p.scrollIntoView({ block: 'center' }); const b = p.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 60 }; });
+      await page.mouse.move(r.x, r.y);
+      await page.waitForTimeout(300);
+      const got = await page.evaluate(() => { const b = document.querySelector('.xmc-ptile:hover [data-act=like]'), n = b.querySelector('.xmc-n'); return { shown: getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0, text: n.textContent, h: Math.round(b.getBoundingClientRect().height), visible: getComputedStyle(b.parentElement).opacity === '1' }; });
+      assert.equal(got.visible, true, 'the buttons show on pointing');
+      assert.equal(got.shown, counts, 'the number of likes: ' + JSON.stringify(got));
+      assert.ok(/\d/.test(got.text) && got.h >= 24, JSON.stringify(got));
+    });
+  }
+});
+
 browserTest('the Twitter look puts the bird in place of X\u2019s logo on its new site too, where the logo is a plain link to Home above the menu (no heading, and its label is the fold button\u2019s while the columns are up)', async (e) => {
   const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, branding: 'twitter' } });
   await checked(h, async () => {
@@ -3838,7 +3979,7 @@ const keysTest = (init) => async (e) => {
       let lastG = 0;
       const fr = document.createElement('iframe'); fr.style.display = 'none'; document.body.append(fr); // (the page's own scroll calls: in Firefox the extension's are a separate thing, here they are the same window's)
       const by = (x, y) => fr.contentWindow.scrollBy.call(window, x, y), to = (x, y) => fr.contentWindow.scrollTo.call(window, x, y);
-      document.addEventListener('keydown', (ev) => {
+      window.addEventListener('keydown', (ev) => { // (as Vimium listens: on the window, capturing; nothing on the page can keep a key from it)
         const k = ev.key, d = document.documentElement;
         if (k === 'j') by(0, 60); else if (k === 'k') by(0, -60);
         else if (k === 'd') by(0, innerHeight / 2); else if (k === 'u') by(0, -innerHeight / 2);
@@ -6201,10 +6342,11 @@ browserTest('Vim keys: the ring follows the mouse, and f and b are for the post 
     const n0 = (await acts()).length;
     await page.keyboard.press('f');
     await page.waitForFunction((n) => Array.from(window.__actions || []).slice(n).some((x) => /^liked:/.test(x)), n0, { timeout: 15000 });
-    // the mouse goes at once to the other card: the key was just pressed, so the keys keep the ring
+    // the mouse goes at once to the other card: a like does not move the ring, so the mouse is free at once (it waited 1.2 s, and the card
+    // pointed at in that time had no ring: reported on real X)
     await page.mouse.move(B.x, B.y);
     await page.waitForTimeout(250);
-    assert.equal(await ringId(page), A.id, 'the ring stays where the key put it');
+    assert.equal(await ringId(page), B.id, 'the ring goes to the card pointed at right after the like');
     // a moment later the mouse has it again, and a key is for what is pointed at
     await page.waitForTimeout(1300);
     await page.mouse.move(B.x + 20, B.y + 10);

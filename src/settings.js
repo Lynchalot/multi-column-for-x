@@ -165,7 +165,7 @@ var XMCSettings = (function () {
     {
       id: 'keys', title: 'Keyboard', custom: 'keys', items: [
         { key: 'panelKeys', type: 'bool', def: true, label: 'Letter keys', help: 'Simple: only in a panel or the viewer. Vim: on the columns too. Arrow keys are always on.' },
-        { key: 'keyScheme', type: 'select', def: 'classic', label: 'Keys', options: [['classic', 'Simple (A S W E Q C in a panel)'], ['vim', 'Vim (j k h l, gg, G, f like, r Reels\u2026)']] },
+        { key: 'keyScheme', type: 'select', def: 'classic', label: 'Keys', options: [['classic', 'Simple (A like, S save, W repost: the post you point at or have open)'], ['vim', 'Vim (j k h l, gg, G, f like, r Reels\u2026)']] },
         { key: 'keyEcho', type: 'bool', def: false, label: 'Show each key pressed (Vim keys), bottom left' },
         { key: 'keysAdvance', type: 'bool', def: false, label: 'Move to the next post after the Like, Bookmark or Repost key' },
         { key: 'keyMap', type: 'text', def: '', label: 'Keys that are not the defaults', hidden: true }, // a JSON object, action to key, written by the Keyboard section

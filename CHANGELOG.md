@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.60.1
+
+- **Pins: pointing at a tile shows the number of likes** beside its heart, so you can see what's popular at a glance. With counts turned off in settings, it's the heart alone.
+- **The Simple keys work on the post you point at** in the columns: A like (again to undo), S save, W repost, E download, Q copy the link, C comment. Before, they only worked in an open post, so in the feed the keyboard seemed to do nothing. The post flashes briefly so you see which one it was.
+- **Letters no longer reach X's hidden page.** With the Simple keys, a letter they don't use went on to X's own shortcuts, which act on X's page hidden under the columns. j and k moved through posts you couldn't see, a letter opened one of them (seen on real X in Chrome), and l would have liked a post you couldn't see. Those letters now stop at the columns, as they already did with the Vim keys. Vimium still gets every key, and with the columns off X has its keys back.
+- **Pointing at a post right after liking it with a key now moves the highlight there at once.** With the Vim keys, any key (like included) made the mouse wait 1.2 seconds, and a post you pointed at during that time stayed unhighlighted until you moved the mouse again. Only keys that move the highlight or the page start that wait now, and a mouse move during it is acted on once it's over.
+- **Many tabs no longer push the buttons off the bar.** With several pinned lists, Refresh, Show, hidden posts and Settings were past the right edge of the window (seen on a 1300 px wide Chrome). The tabs now scroll sideways in their own strip, with a fade at the edge where there are more. The mouse wheel scrolls them, and the chosen tab is kept in view.
+- **The extra menu entries keep their own icons.** After a search, Bookmarks, Likes and Lists showed magnifying glasses, even back on Home. On X's new site the link they are copied from has two icons there, and the second was kept.
+- **A profile's Media tab no longer wipes your Show choice.** Visiting one set Home's "Show: Media" back to "Show: Everything", for good.
+- Checked again for smoothness, in both Pins and columns: nothing on screen moves on its own while you scroll, there are no pulls upward at the end of the feed, and opening a post then closing it (Esc or Back) puts you back to the pixel.
+- Tests: the like count on tiles (with counts on and off), pointing right after a like key, a bar with many tabs, the Simple keys on a pointed post, letters kept from X, the menu icons and the Show choice on a Media tab.
+
 ## 0.60.0
 - **Like, repost and save show when you point at a post.** The row of buttons now appears in the post's name line while you point at it (or pick it with the keys, or while its comments are open), and takes no room otherwise: every post is about 30 px shorter, so more fit on screen. Nothing moves when it comes and goes. Touch screens always show it. Settings → "Like, repost and save buttons on a post" → Always show puts it back under each post.
 - **Pins.** Home, Bookmarks, Likes, folders and a profile's Media tab have a Pins button in the bar: narrow columns of tiles as on Pinterest (the picture first, a few words and the name under it; like and save when you point; videos play a preview). Posts of only words are tiles too. A tile opens its post as a card does. Press it again for columns. Each page remembers its own choice; Home keeps it on every feed tab.

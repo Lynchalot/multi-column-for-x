@@ -359,6 +359,13 @@ html.xmc-hideDiscoverMore :is([aria-label="Discover more"], [aria-label*="Discov
 .xmc-bar1 { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px; padding: 8px 12px 8px; overflow-x: auto; scrollbar-width: none; container-type: inline-size; }
 .xmc-bar1 > * { flex: none; }
 .xmc-bar1 > .xmc-spacer { flex: 1 1 12px; }
+/* the tabs: their own strip, the one thing in the bar that gives way (it scrolls sideways, a fade at an edge with more tabs past it) */
+.xmc-bar1 > .xmc-tabs { display: flex; align-items: center; gap: 4px 6px; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.xmc-bar1 > .xmc-tabs::-webkit-scrollbar { display: none; }
+.xmc-bar1 > .xmc-tabs > * { flex: none; }
+.xmc-tabs.xmc-tabs-r { -webkit-mask: linear-gradient(to left, transparent, #000 28px); mask: linear-gradient(to left, transparent, #000 28px); }
+.xmc-tabs.xmc-tabs-l { -webkit-mask: linear-gradient(to right, transparent, #000 28px); mask: linear-gradient(to right, transparent, #000 28px); }
+.xmc-tabs.xmc-tabs-l.xmc-tabs-r { -webkit-mask: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .xmc-bar2 { display: flex; gap: 6px; padding: 2px 12px 8px; overflow-x: auto; scrollbar-width: none; }
 .xmc-bar2[hidden] { display: none; }
 .xmc-bar2 .xmc-chip { flex: none; }
@@ -1092,9 +1099,19 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-pin-acts .xmc-act { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 50%; color: #fff; background: rgba(0, 0, 0, .62); }
 .xmc-pin-acts .xmc-act:hover { background: rgba(0, 0, 0, .8); color: #fff; }
 .xmc-pin-acts .xmc-n { display: none; }
+/* the heart on a tile carries the number of likes (as a pill), so you can see what is popular while you look; the bookmark stays round */
+.xmc-pin-acts .xmc-act[data-act=like]:has(.xmc-n:not(:empty)) { width: auto; min-width: 34px; padding: 0 11px 0 9px; gap: 5px; border-radius: 17px; }
+.xmc-pin-acts .xmc-act[data-act=like] .xmc-n:not(:empty) { display: inline; font-size: 13px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+html.xmc-nocounts .xmc-pin-acts .xmc-act[data-act=like] .xmc-n { display: none; }
+html.xmc-nocounts .xmc-pin-acts .xmc-act[data-act=like] { width: 34px; padding: 0; }
 .xmc-pin-acts .xmc-act[data-act=like].on { color: var(--xmc-like, #f91880); }
 .xmc-pin-acts .xmc-act[data-act=bookmark].on { color: var(--xmc-accent); }
 .xmc-pin:not(:has(.xmc-pin-pic)) > .xmc-pin-acts { top: 6px; right: 6px; }
 @media (prefers-reduced-motion: reduce) { .xmc-pin-acts { transition: none; } }
 .xmc-explore .xmc-pin-words { color: var(--xmc-fg); }
 .xmc-explore .xmc-pin-words.only { background: var(--xmc-surface, var(--xmc-hover)); }
+
+/* the post a Simple key just acted on (like, save...): a ring that fades, so you see which post it was */
+.xmc-kflash { box-shadow: 0 0 0 2px var(--xmc-accent, #1d9bf0); }
+.xmc-kfade { transition: box-shadow .2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .xmc-kfade { transition: none; } }
