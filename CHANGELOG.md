@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.60.3
+
+- **Bookmarks no longer gives up when X's first answer goes by unseen.** On real X, Bookmarks sometimes showed "Columns stopped working here… No timeline data arrived", though X's own page had the posts. Now, after six seconds with nothing, X is woken once (its tab pressed, as Refresh does, then its list scrolled to the end), and the columns fill.
+- **A click on the left menu during a quick background visit is no longer lost.** While X's hidden page fetches comments or a translation, the menu you see is a still copy; a click on it did nothing (seen pressing Bookmarks). It is now kept and made on the real menu as soon as the visit ends, and only if the entry is still the same.
+- **The tab's title holds still** while X's hidden page visits a post, instead of flicking to that post's title and back.
+- **A profile's Follow and Message buttons fit in Pins**: "Following" no longer shows as "Followi…".
+- Tests: the wake-up (Bookmarks and Home), the kept click, the title.
+
 ## 0.60.2
 
 - **Letters never reach X's hidden page while the columns are up**, whatever the key settings. With Letter keys switched off, every letter went through to X's own shortcuts, which act on its page hidden under the columns (j and k stepped through posts unseen, l could like one).

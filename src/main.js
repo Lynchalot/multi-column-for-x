@@ -5844,6 +5844,17 @@
   // sidebar for the post page's version ("Relevant people"...) and back, which showed as the sidebar spasming. Show a
   // still copy of it for the duration, and put the real one back once it has settled.
   let sideFreeze = null;
+  // While X's hidden page is away on a post, X names the tab after that post ("Someone on X: ...") and back: the title is held as it was for the
+  // length of the visit (the same span the still copies of the menus stand in for).
+  let heldTitle = null, titleWatch = null;
+  function holdTitle(on) {
+    if (!on) { heldTitle = null; return; }
+    heldTitle = document.title;
+    const el = document.querySelector('head > title');
+    if (!el || titleWatch) return;
+    titleWatch = new MutationObserver(() => { if (heldTitle !== null && document.title !== heldTitle) document.title = heldTitle; });
+    titleWatch.observe(el, { childList: true, characterData: true, subtree: true });
+  }
   // The copy beside the real one can still be laid out apart from it (on real X, 2026-12-16: 12 px further left, 24 px wider, its Turn Columns Off 48 px
   // higher), and the menu jumped there and back with every visit, which happen as you scroll. So it is put on the real one's box, and then whatever is
   // still off inside it (the Post button, else the logo, measured in both) is taken up by moving it as a whole.
@@ -5892,8 +5903,18 @@
       clone.id = id;
       clone.removeAttribute('role'); // or the page's own menu lookups would find the copy
       clone.removeAttribute('data-xmc-bar');
-      clone.setAttribute('inert', ''); clone.setAttribute('aria-hidden', 'true');
-      clone.style.setProperty('pointer-events', 'none', 'important');
+      clone.setAttribute('aria-hidden', 'true');
+      if (id === 'xmc-sidefreeze') { clone.setAttribute('inert', ''); clone.style.setProperty('pointer-events', 'none', 'important'); }
+      else { // (the menu: a press on the copy was lost, as Bookmarks pressed during a visit for comments. It is kept and made on the real menu after)
+        for (const f of clone.querySelectorAll('a, button, [tabindex]')) f.setAttribute('tabindex', '-1');
+        clone.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const hit = e.target.closest('a, button, [role="button"]');
+          if (!hit || !clone.contains(hit) || !sideFreeze) return;
+          const path = []; for (let n = hit; n && n !== clone; n = n.parentElement) path.unshift([...n.parentElement.children].indexOf(n));
+          sideFreeze.press = { path, href: hit.getAttribute('href') || '', text: (hit.textContent || '').trim() }; trace('freeze', 'press kept for after the visit');
+        }, true);
+      }
       // beside the real one, in the same boxes: X's new site styles its menu through the boxes around it (a wide window's menu with names is a
       // style of the page frame), and a copy at the end of the page was drawn as X's narrow menu, icons only and a round Post button (seen on real
       // X, 2026-12-16: "freeze-mismatch", the copy's Post button 520 px higher than the real one's)
@@ -5904,6 +5925,7 @@
       parts.push({ clone, el });
     }
     if (!parts.length) return;
+    holdTitle(true);
     document.documentElement.classList.add('xmc-frozen'); // also hides a sidebar or menu X builds from scratch meanwhile
     trace('freeze', parts.length + ' still copies');
     sideFreeze = { parts, hardStop: Date.now() + 15000 };
@@ -5919,13 +5941,21 @@
   }
   function thawSidebar() {
     if (!sideFreeze) return;
-    const { parts } = sideFreeze;
+    const { parts, press } = sideFreeze;
     trace('thaw');
     sideFreeze = null;
+    holdTitle(false);
     for (const { el } of parts) el.style.removeProperty('visibility');
     positionSide(); // if X rebuilt the sidebar meanwhile, pin the new one before anyone sees it (the menu is pinned by the next pass, hidden until then)
     document.documentElement.classList.remove('xmc-frozen');
     for (const { clone } of parts) clone.remove();
+    const navPart = parts.find((p) => p.clone.id === 'xmc-navfreeze');
+    if (press && navPart && navPart.el.isConnected) { // (the press made on the copy: the same place in the real menu, now that it is back)
+      let n = navPart.el; for (const i of press.path) n = n && n.children[i];
+      const same = (x) => x && (press.href ? x.getAttribute('href') === press.href : (x.textContent || '').trim() === press.text);
+      if (!same(n)) n = press.href ? navPart.el.querySelector('a[href="' + CSS.escape(press.href) + '"]') : null; // (X drew its menu again meanwhile: found by where it goes, or not pressed at all)
+      if (n && n.click) setTimeout(() => n.click(), 0);
+    }
   }
   const navRestore = (why = 'restore') => { thawSidebar(); unpin('nav', why); unpin('side', why); };
   let resizeTimer = 0;
@@ -6852,6 +6882,13 @@
     if (document.hidden) state.routeSince = Date.now(); // don't count time spent in a background tab
     // nothing yet after 3 s: the first page may have come inside the page in a way the page hook missed (real X, 2026-12-13): it reads the page's text once
     if (!(f && (f.items.length || f.folder)) && !state.awaiting && Date.now() - state.routeSince > 3000 && state.rereadFor !== routeKey()) { state.rereadFor = routeKey(); window.postMessage({ source: 'xmc-reread' }, location.origin); }
+    if (!(f && (f.items.length || f.folder)) && !state.awaiting && Date.now() - state.routeSince > 6000 && state.wokeFor !== routeKey() && articles().length) {
+      state.wokeFor = routeKey();
+      xNote('wake', 'nothing after 6s while X shows ' + articles().length + ' posts: pressing its tab (as Refresh does), then its end');
+      const tab = realTabs().find((x) => x.getAttribute('aria-selected') === 'true'), key = routeKey(); // (X's own selected tab: the one whose list is missing)
+      if (tab) fire(tab); // (X fetches the newest again: the first page, not the next)
+      setTimeout(() => { const g = activeFeed(); if (routeKey() !== key || (g && g.items.length)) return; window.scrollTo(0, document.documentElement.scrollHeight); setTimeout(() => { window.scrollBy(0, -innerHeight * 0.7); setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 180); }, 400); }, 1500);
+    }
     if (!(f && (f.items.length || f.folder)) && !state.awaiting && !(settings.disableHome && where() === 'home') && Date.now() - state.routeSince > 10000) {
       // No timeline data arrived (X changed its format, or the feed really is empty): show the normal feed.
       xNote('fail-open', 'no timeline data after 10s; showing the normal feed. Seen: ' + JSON.stringify(state.seenOps) + ' feeds: ' + [...state.feeds.keys()].join(','));

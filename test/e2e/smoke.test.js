@@ -3736,6 +3736,58 @@ browserTest('Turn Columns Off is not in the menu unless chosen in the settings; 
   });
 }, 90000);
 
+browserTest('the tab\u2019s title holds still while X\u2019s hidden page is away on a post (X named the tab after that post and back)', async (e) => {
+  const h = await e.open('/home/', { width: 1500, height: 850, settings: { v: 13, commentsIn: 'card', hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForTimeout(600);
+    const before = await page.title();
+    await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue().catch(() => {}); });
+    await page.evaluate(() => { const card = [...document.querySelectorAll('.xmc-card')].find((c) => c.querySelector('[data-act="reply"]')); card.querySelector('[data-act="reply"]').click(); });
+    await page.waitForSelector('#xmc-navfreeze', { timeout: 5000 });
+    await page.evaluate(() => { document.title = 'Someone on X: \u201ca post\u201d / X'; }); // (as X does on the post's page)
+    await page.waitForTimeout(100);
+    assert.equal(await page.title(), before, 'held');
+    await page.waitForFunction(() => !document.getElementById('xmc-navfreeze'), null, { timeout: 25000 });
+    await page.evaluate(() => { document.title = 'Home / X'; });
+    assert.equal(await page.title(), 'Home / X', 'and let go after');
+  });
+}, 90000);
+
+browserTest('a press on the menu while X\u2019s hidden page is away on a post is not lost: it is made once the visit is over (Bookmarks pressed then did nothing, on real X)', async (e) => {
+  const h = await e.open('/home/', { width: 1500, height: 850, settings: { v: 13, commentsIn: 'card', hintSeen: true, keysHintSeen: true, navBookmarks: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('header[role="banner"] [data-xmc-nav="navBookmarks"]');
+    await page.waitForTimeout(600);
+    await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue().catch(() => {}); });
+    await page.evaluate(() => { const card = [...document.querySelectorAll('.xmc-card')].find((c) => c.querySelector('[data-act="reply"]')); card.querySelector('[data-act="reply"]').click(); });
+    await page.waitForSelector('#xmc-navfreeze', { timeout: 5000 });
+    const at = await page.evaluate(() => { const b = document.querySelector('#xmc-navfreeze [data-xmc-nav="navBookmarks"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+    await page.mouse.click(at.x, at.y); // (on the copy: the real menu is hidden under it)
+    assert.notEqual(await page.evaluate(() => location.pathname), '/i/bookmarks', 'not while the visit is on');
+    await page.waitForFunction(() => !document.getElementById('xmc-navfreeze'), null, { timeout: 25000 });
+    await page.waitForFunction(() => /^\/i\/(bookmarks|history)/.test(location.pathname), null, { timeout: 8000 });
+  });
+}, 90000);
+
+browserTest('a feed that has had nothing for six seconds while X\u2019s own page shows posts: X is woken once (its tab pressed, as Refresh does) and the columns fill, instead of giving up', async (e) => {
+  for (const path of ['/i/bookmarks/', '/home/']) {
+    const h = await e.open(path, { width: 1500, height: 850, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+    await checked(h, async () => {
+      const { page } = h;
+      await e.ready(page);
+      await page.waitForTimeout(800);
+      const key = await page.evaluate(() => { const x = window.__xmc, st = x.state, k = x.view.feedKey; st.feeds.delete(k); st.awaiting = null; st.routeSince = Date.now() - 7000; st.wokeFor = ''; return k; }); // (as if the first page had gone by unseen)
+      await page.waitForFunction((k) => { const x = window.__xmc, f = x.state.feeds.get(k); return x.state.wokeFor && f && f.items.length > 0; }, key, { timeout: 9000 });
+      await page.waitForTimeout(4500);
+      assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-on')), true, path + ': the columns did not give up');
+    });
+  }
+}, 90000);
+
 browserTest('pointing at a Pins tile shows the heart with the number of likes beside it (and no number with counts turned off)', async (e) => {
   for (const counts of [true, false]) {
     const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, homePins: true, counts } });

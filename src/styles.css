@@ -962,6 +962,8 @@ html.xmc-panelanim #xmc-sidetab { transition: right .28s var(--xmc-ease); }
 
 /* the profile header is a copy of X's: its links get room above and below to be pressed, without moving anything */
 .xmc-profile a:not(:has(img)), .xmc-profile [role="button"]:not(:has(img)) { padding-block: 4px; }
+/* (X's own Message and Follow buttons keep 20px each side: in a Pins column that cut "Following" to "Followi…") */
+.xmc-profile.xmc-native button:has([class*="text-ellipsis"]) { padding-inline: 10px !important; }
 
 /* folded to icons: the header keeps its own width (X lays the menu out against its right edge) but is clipped to the icons, so what hangs over the columns past them
    (the empty part of the box, a link stretched past its icon) shows nothing and catches no press; --xmc-clip is how much to cut off the right, set when it is pinned */
