@@ -3196,6 +3196,34 @@ const FAKE_EXT = (seed) => {
   window.__stored = () => read();
 };
 
+browserTest('the extension reloaded under an open tab: the old copy stops calling it, says once that a reload brings the new version, and puts nothing in Chrome’s error list', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 850 });
+  await checked(h, async () => {
+    const { page } = h;
+    await page.context().addInitScript(FAKE_EXT, { v: 9, hintSeen: true });
+    await page.reload();
+    await e.ready(page);
+    const loud = [];
+    page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && /xmc|context invalidated/i.test(m.text())) loud.push(m.type() + ': ' + m.text().slice(0, 120)); });
+    page.on('pageerror', (err) => loud.push('uncaught: ' + err.message));
+    await page.evaluate(() => { // (what Chrome does to a content script whose extension was reloaded)
+      window.__toasts = []; const tb = document.getElementById('xmc-toast');
+      new MutationObserver(() => { const x = tb.firstChild ? tb.firstChild.textContent : tb.textContent; if (!tb.hidden && x && window.__toasts[window.__toasts.length - 1] !== x) window.__toasts.push(x); }).observe(tb, { childList: true, subtree: true, characterData: true, attributes: true });
+      const gone = () => { throw new Error('Extension context invalidated.'); };
+      Object.defineProperty(window.browser.runtime, 'id', { get: () => undefined });
+      window.browser.storage.local.set = gone; window.browser.storage.local.get = gone; window.browser.storage.local.remove = gone;
+    });
+    await page.evaluate(() => document.querySelector('.xmc-density').click()); // (a change that is saved)
+    await page.waitForTimeout(600);
+    await page.evaluate(() => document.querySelector('.xmc-density').click());
+    await page.waitForTimeout(6000); // (the log and the feature report are written every few seconds)
+    const toasts = await page.evaluate(() => window.__toasts.filter((x) => /Reload this page/.test(x)));
+    assert.equal(toasts.length, 1, 'said once: ' + JSON.stringify(toasts));
+    assert.deepEqual(loud, [], 'nothing for Chrome’s error list');
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains('xmc-on') && document.querySelectorAll('.xmc-card').length > 3), 'the columns are still there');
+  });
+}, 60000);
+
 browserTest('with the browser\'s own storage API: settings load from it, change live, reset when removed, and the log is kept there', async (e) => {
   const h = await e.open('/home/', { width: 1700, height: 850 });
   await checked(h, async () => {
@@ -7059,6 +7087,12 @@ browserTest('a profile has its own search in the top bar: the words, from that a
     const u = new URL(page.url());
     assert.equal(u.searchParams.get('q'), 'from:user5 cats and dogs');
     assert.equal(u.searchParams.get('f'), 'live');
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-on'), null, { timeout: 10000 }); // (started from the columns: it opens in columns)
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('xmc.searchCols')), null, 'the wish is used once');
+    await page.goto(page.url().replace('cats', 'birds')); // (a search of X's own, not from our box: X's page with the pill, as before)
+    await page.waitForSelector('#xmc-pill', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmc-on')), false, 'another search: X’s own page');
   });
 }, 60000);
 

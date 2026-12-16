@@ -20,7 +20,21 @@
   // ---------- settings ----------
   const settings = XMCSettings.normalize();
   const ext = (() => { const a = typeof browser !== 'undefined' ? browser : typeof chrome !== 'undefined' ? chrome : null; return a && a.runtime && a.runtime.id ? a : null; })(); // (Firefox's `browser`, or Chrome's `chrome`: both give promises; null on a page that is not an extension's, as in the tests)
-  const storage = ext && ext.storage && ext.storage.local;
+  // The extension reloaded or updated under an open tab: this copy of the script runs on, but every call to the extension now throws "Extension
+  // context invalidated" (the owner found a page of them in Chrome's error list, 2026-12-16). So once it is gone, storage reads give nothing and
+  // writes do nothing, and the page says once that a reload brings the new version.
+  const extAlive = () => { try { return !ext || !!ext.runtime.id; } catch { return false; } };
+  const lostExt = (err) => /context invalidated/i.test(String((err && err.message) || err || ''));
+  let orphanSaid = false;
+  function orphaned() {
+    if (orphanSaid) return;
+    orphanSaid = true;
+    try { trace('orphan', 'the extension was reloaded or updated under this tab'); } catch { /* not ready */ }
+    setTimeout(() => { try { toast('Multi-Column for X was updated. Reload this page to use the new version.', null, null, 12000); } catch { /* not ready */ } }, 0);
+  }
+  const rawStorage = ext && ext.storage && ext.storage.local;
+  const viaExt = (fn, none) => (...a) => { if (!extAlive()) { orphaned(); return Promise.resolve(none); } try { return Promise.resolve(fn(...a)); } catch (err) { if (lostExt(err)) { orphaned(); return Promise.resolve(none); } return Promise.reject(err); } };
+  const storage = rawStorage && { get: viaExt((k) => rawStorage.get(k), {}), set: viaExt((o) => rawStorage.set(o), undefined), remove: viaExt((k) => rawStorage.remove(k), undefined) };
   // ---------- the master switch ----------
   // "Enabled" at the top of the settings. Off: nothing is drawn, changed, watched or recorded, and X's page is X's own (hook.js looks at the same
   // note before X has booted). The note is kept in this site's storage (xmcOff) because the hook runs before the extension's storage can be asked.
@@ -965,6 +979,7 @@
   // A profile's own search (X has one on a profile): the words, from that account, newest first, as X's search page
   const psInput = h('input', { type: 'search', className: 'xmc-psq', placeholder: 'Search posts', 'aria-label': 'Search this account\u2019s posts', hidden: true });
   const psBtn = h('button', { className: 'xmc-psbtn', type: 'button', title: 'Search this account\u2019s posts', 'aria-label': 'Search this account\u2019s posts', onclick: () => { psInput.hidden = !psInput.hidden; if (!psInput.hidden) psInput.focus(); } }, icon('search'));
+  const SEARCH_COLS = 'xmc.searchCols';
   const profSearch = h('span', { className: 'xmc-psearch', hidden: true }, psInput, psBtn);
   psInput.addEventListener('keydown', (e) => {
     e.stopPropagation(); // (X's own letter keys and ours stay out of the box)
@@ -972,8 +987,17 @@
     if (e.key !== 'Enter') return;
     const words = psInput.value.trim(), who = profSearch.dataset.handle;
     if (!words || !who) return;
+    try { sessionStorage.setItem(SEARCH_COLS, '1'); } catch { /* storage blocked: X's own page, with the pill */ }
     location.assign('/search?q=' + encodeURIComponent('from:' + who + ' ' + words) + '&src=typed_query&f=live');
   });
+  // A search started here, from the columns, opens in columns (a search typed into X's own box still opens on X's page, with the pill: the owner's
+  // call). The search page is a page load, so the wish goes along in this tab's sessionStorage, read and cleared as the page comes up.
+  try {
+    if (sessionStorage.getItem(SEARCH_COLS)) {
+      sessionStorage.removeItem(SEARCH_COLS);
+      if ((location.pathname.replace(/\/+$/, '') || '/') === '/search') state.trial = '/search';
+    }
+  } catch { /* storage blocked */ }
   function profSearchSync() {
     const seg = feedRoute().split('?')[0].split('/').filter(Boolean);
     const who = feedKind() === 'profile' && seg.length ? seg[0] : '';
@@ -2499,12 +2523,12 @@
     if (f.misses === 2 && !state.walkOnly) { // the big move didn't convince X: go back up and walk down, a screen at a time
       state.walkOnly = true;
       window.scrollBy(0, -innerHeight * 6);
-      console.warn('[xmc] X ignored the big scroll; walking the whole way instead. ' + diag());
+      xNote('walk', 'X ignored the big scroll; walking the whole way instead. ' + diag());
       return;
     }
     window.scrollBy(0, -innerHeight * 0.7);
     setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 180); // a timer, not a frame: frames stop in background tabs
-    if (f.misses === 3 || f.misses % 10 === 0) console.warn('[xmc] X is not sending more posts. ' + diag());
+    if (f.misses === 3 || f.misses % 10 === 0) xNote('no-more', 'X is not sending more posts. ' + diag());
   }
     // A private snapshot for when things stall (counts and request names only: no post text, no names, no cookies)
   function diagnostics() {
@@ -2786,6 +2810,9 @@
     if (TRACE.length > 160) TRACE.shift();
     if (settings.keepLog) { logPending.push([Date.now(), loadId, kind, text]); if (!logTimer) logTimer = setTimeout(flushLog, 4000); }
   }
+  // What the extension notices about X (it stopped sending, it ignored a scroll): for Copy diagnostics and the console, not Chrome's list of the
+  // extension's errors (console.warn lands there, and these are not errors: the owner found a page of them, 2026-12-16)
+  const xNote = (kind, msg) => { trace(kind, msg); console.info('[xmc] ' + msg); };
   const traceOnce = (kind, info, gapMs) => { const n = Date.now(); if (n - (traceSeen[kind] || 0) > (gapMs || 3000)) { traceSeen[kind] = n; trace(kind, info); } };
   trace('load', where() + ' v' + (ext ? ext.runtime.getManifest().version : '?'));
   window.addEventListener('pagehide', () => { trace('pagehide'); flushLog(true); });
@@ -6561,6 +6588,7 @@
   const lastErrors = {}; // step -> { msg, at }: the latest error each step stopped with
   const guard = (name, fn) => {
     try { fn(); } catch (err) {
+      if (lostExt(err)) { orphaned(); return; } // (the extension was reloaded under this tab: nothing is wrong with the page)
       lastErrors[name] = { msg: String((err && err.message) || err).slice(0, 120), at: Date.now() };
       console.error('[xmc]', name, err); traceOnce('error ' + name, err && err.message, 30000);
       if (CORE_STEPS.has(name) && state.shown) { // thirty in ten seconds, in the steps that draw and place the columns: it is not going to stop
@@ -6679,8 +6707,7 @@
     if (!(f && (f.items.length || f.folder)) && !state.awaiting && Date.now() - state.routeSince > 3000 && state.rereadFor !== routeKey()) { state.rereadFor = routeKey(); window.postMessage({ source: 'xmc-reread' }, location.origin); }
     if (!(f && (f.items.length || f.folder)) && !state.awaiting && !(settings.disableHome && where() === 'home') && Date.now() - state.routeSince > 10000) {
       // No timeline data arrived (X changed its format, or the feed really is empty): show the normal feed.
-      console.warn('[xmc] no timeline data after 10s; showing the normal feed. Seen:', JSON.stringify(state.seenOps),
-        'feeds:', [...state.feeds.keys()]);
+      xNote('fail-open', 'no timeline data after 10s; showing the normal feed. Seen: ' + JSON.stringify(state.seenOps) + ' feeds: ' + [...state.feeds.keys()].join(','));
       const sx = XMCParse.stats;
       const ign = Object.keys(sx.ignoredOps);
       failOpen(sx.tweetItems && !sx.tweets ? 'X sent ' + sx.tweetItems + ' posts and none could be read (' + droppedSummary() + ').' : ign.length ? 'X sent posts under names this version does not read as timelines: ' + ign.slice(0, 4).join(', ') + '.' : 'No timeline data arrived. \u201cTurn Columns On\u201d tries again.');

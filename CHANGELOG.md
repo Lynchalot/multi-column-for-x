@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.58.0
+- **A profile's search opens in columns.** The magnifier on a profile searches that account's posts; the results now come up in columns. Searches typed into X's own search box still open on X's page, with the Columns pill to switch.
+- **After the extension is updated or reloaded,** a tab that was already open no longer fills Chrome's error list with "Extension context invalidated". It carries on showing the columns and says once: reload this page to use the new version.
+- **Fewer false alarms in Chrome's error list.** Notes such as "X is not sending more posts" (the end of a feed) are no longer reported as errors. They are still in Copy diagnostics.
+
 ## 0.57.0
 - **Smoother scrolling on Home.** A video you haven't played yet now shows as its picture with a play mark; the player itself appears the moment it plays (pointing at it, pressing it, or a GIF coming on screen). Unplayed players made the browser redo work on every frame of scrolling; in tests this roughly halves that work. Pressing, Enter, the sound button and the hover preview work as before.
 - **Lighter pictures in the columns.** A post's single picture now loads at the size your columns actually show (X's medium size in an ordinary column) instead of always the largest. That is about a third of the pixels to fetch and decode, and large pictures arriving were behind the longest pauses measured while scrolling real X. The open post and the picture viewer still use the largest size.
