@@ -1177,10 +1177,15 @@
   // round shape X switches to when the sidebar is narrow.
   const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const pillHost = () => document.querySelector('[data-testid="SideNav_NewTweet_Button"]') || document.querySelector(':is(header[role="banner"], [data-xmc-bar="nav"]) nav');
+  // X folds its menu to icons when the window narrows: the moment its Post button changes size, ours follows (not on the next tick, which
+  // can be seconds away while X is busy; meanwhile ours stayed wide and was cut off by the folded menu)
+  let pillSeen = null;
+  const pillRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => guard('pill size', placePill)) : null;
   function placePill() {
     const host = pillHost();
     if (!host) return;
     if (!pill.isConnected || pill.previousElementSibling !== host) host.after(pill);
+    if (pillRo && pillSeen !== host) { if (pillSeen) pillRo.unobserve(pillSeen); pillRo.observe(host); pillSeen = host; }
     const box = host.getBoundingClientRect();
     const width = box.width || (host.closest('nav') || host).getBoundingClientRect().width; // the Post button may be hidden by a setting
     const compact = width > 0 && width < 140;
@@ -1196,6 +1201,13 @@
     if (pill.style.minHeight !== height) pill.style.minHeight = height;
     const wide = !compact && box.width > 140 ? Math.round(box.width) + 'px' : ''; // as wide as the Post button
     if (pill.style.width !== wide) pill.style.width = wide;
+    // round: straight under the round Post button (centred in its box, it could sit past the folded menu's edge, out of sight)
+    let shift = '';
+    if (compact && box.width && !document.documentElement.classList.contains('xmc-rail')) {
+      const r = pill.getBoundingClientRect(), base = r.left - (parseFloat(getComputedStyle(pill).marginLeft) || 0); // (where it would sit with no margin)
+      shift = Math.round(box.left + box.width / 2 - r.width / 2 - base) + 'px';
+    }
+    if (pill.style.marginLeft !== shift) pill.style.marginLeft = shift;
   }
   function updatePill(show, on) {
     pill.hidden = !show;
@@ -3789,12 +3801,17 @@
   function dismissHint() { hintEl.hidden = true; if (!settings.hintSeen) { settings.hintSeen = true; save(); } }
   // a panel closed while X's hidden side was busy leaves our history entry behind: remove it once things are quiet
   let needEntry = false;
+  // each panel's entry carries its own number: an entry left behind by an earlier panel (or an older version, whose mark was `true`) is
+  // then never taken for the open one's, so Back onto it closes the panel instead of doing nothing (seen on real X: Esc, another post
+  // straight away, Back did nothing)
+  let panelEntry = 0, entrySeq = Date.now() % 1e6;
+  const ownPanelEntry = () => !!panelEntry && !!window.history.state && window.history.state.xmcView === panelEntry;
   function ensurePanelEntry() {
     if (!needEntry) return;
     if (!postView) { needEntry = false; return; }
     if (state.peek || state.posting || onPostPage() || isModalRoute() || Date.now() - ownBackAt < 1500) return;
     needEntry = false;
-    if (!(window.history.state && window.history.state.xmcView)) { try { window.history.pushState({ xmcView: true }, '', location.href); trace('history', 'panel entry added after the visit'); } catch { /* ignore */ } }
+    if (!ownPanelEntry()) { try { panelEntry = ++entrySeq; window.history.pushState({ xmcView: panelEntry }, '', location.href); trace('history', 'panel entry added after the visit'); } catch { /* ignore */ } }
   }
   function tidyHistory() { // an entry of ours with nothing to show for it (Forward onto it, or what a panel left behind) is taken away once things are quiet
     if (Date.now() - ownBackAt <= 4000 || state.peek || state.posting || onPostPage()) return;
@@ -4851,7 +4868,8 @@
     }
     if (!reopen) {
       // so the Back button closes the panel; never while X's hidden side is on, or on its way to, a post's page (the entry would be that page)
-      if (!state.peek && !state.posting && !onPostPage() && !isModalRoute()) { try { window.history.pushState({ xmcView: true }, '', location.href); } catch { /* ignore */ } }
+      panelEntry = 0;
+      if (!state.peek && !state.posting && !onPostPage() && !isModalRoute()) { try { panelEntry = ++entrySeq; window.history.pushState({ xmcView: panelEntry }, '', location.href); } catch { /* ignore */ } }
       else needEntry = true; // a visit is running: the entry is added the moment it has ended, so Back still closes the panel
       if (!reels) { if (!el.classList.contains('xmc-explorable')) growFrom(t, panel); watchBlur(); } // (in Reels there is no card to grow out of, and no columns to blur; on the More to explore page the columns are hidden: a post flying in from a card there looked like the page jumping)
     }
@@ -5024,6 +5042,7 @@
     if (lightbox) { trace('popstate', 'you went Back: viewer closed'); closeLightbox(true); return; } // the viewer's entry was what Back took away: the panel and the page behind stay as they are
     if (window.history.state && window.history.state.xmcView) { // landed on the panel's own entry
       if (postView && state.peek && !state.posting) { trace('popstate', 'you went Back during a visit: panel closed'); closePostView(false); return; } // the visit's page was above it: this Back was yours
+      if (postView && !state.posting && !needEntry && !ownPanelEntry()) { trace('popstate', 'you went Back past the panel\u2019s entry: panel closed'); closePostView(true); return; } // (onto one an earlier panel left)
       trace('popstate', 'on the panel\u2019s entry'); return;
     }
     if (postView && !state.posting) { trace('popstate', 'you went Back: panel closed'); closePostView(true); } // (our own Backs are counted above, so no guessing by time)
@@ -5659,14 +5678,32 @@
     const sig = tabs.map(tabText).join('|') + '#' + state.sel + '#' + hideForYou + '#' + state.menuTabs.size;
     if (sig === lastSig) return;
     lastSig = sig;
-    tabsEl.replaceChildren(...tabs.map((tab, i) => {
-      if (hideForYou && i === 0) return null;
+    // The buttons are kept and only their words and ring change: X redraws its tabs several times while a feed switches, and a row built
+    // afresh each time took the button from under a press (a click needs the same element under the press and the release), so the press
+    // came to nothing and had to be made again (the owner, 2026-12-16: "had to click multiple times").
+    const want = [];
+    tabs.forEach((tab, i) => {
+      if (hideForYou && i === 0) return;
       const label = tabText(tab);
       const dropdown = /^(videos|photos)$/i.test(label) || state.menuTabs.has(routeKey() + '|' + i) || (where() === 'home' && /^following$/i.test(label)); // Following's Popular / Recent
-      const b = btn(label + (dropdown ? ' \u25be' : ''), '', () => { if (where() === 'home') state.userForYou = i === 0; switchTab(i, b); });
+      want.push({ i, text: label + (dropdown ? ' \u25be' : '') });
+    });
+    const have = [...tabsEl.children];
+    want.forEach(({ i, text }, k) => {
+      let b = have[k];
+      if (!b) { b = btn('', '', () => pressTab(b)); tabsEl.append(b); }
+      if (b.textContent !== text) b.textContent = text;
+      b.dataset.tab = String(i);
       b.classList.toggle('on', i === state.sel);
-      return b;
-    }).filter(Boolean));
+    });
+    for (const extra of have.slice(want.length)) extra.remove();
+  }
+  function pressTab(b) {
+    const i = Number(b.dataset.tab);
+    if (!(i >= 0)) return;
+    if (where() === 'home') state.userForYou = i === 0;
+    for (const o of tabsEl.children) o.classList.toggle('on', o === b); // (the ring moves with the press, not when X has caught up)
+    switchTab(i, b);
   }
   // "Following by default", "keep me on Following", "Search on Latest"
   function tabRules() {

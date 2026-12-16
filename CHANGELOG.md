@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.59.0
+- **Switching feeds on Home takes on the first click.** While a feed was switching, X redrew its tabs a few times and the bar rebuilt its buttons each time. A click landing during that was lost, so For you, Following and your pinned Lists sometimes needed a second click. The buttons now stay put and only their highlight changes, and the highlight moves the moment you click.
+
+- **Back closes an open post every time.** Closing a post with Esc and opening another straight away could leave an old history step behind, and Back then did nothing. Each post's step is now its own, so Back always closes the post that is open.
+- **The Columns button fits X's folded menu.** When the window is narrow X folds its left menu to icons; the Columns button stayed wide for a while and was cut off. It now turns round at once, directly under the round Post button.
+- Tests: Back over a leftover step (and one left by an older version), and the menu folding and unfolding.
+
 ## 0.58.0
 - **A profile's search opens in columns.** The magnifier on a profile searches that account's posts; the results now come up in columns. Searches typed into X's own search box still open on X's page, with the Columns pill to switch.
 - **After the extension is updated or reloaded,** a tab that was already open no longer fills Chrome's error list with "Extension context invalidated". It carries on showing the columns and says once: reload this page to use the new version.

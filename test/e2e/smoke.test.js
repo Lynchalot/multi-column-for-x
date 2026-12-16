@@ -7075,6 +7075,71 @@ browserTest('the new X\u2019s posts (no test ids, buttons named by aria-label an
   });
 }, 90000);
 
+browserTest('Back closes the post even with an old panel entry under it: Esc then another post at once (seen on real X: the leftover entry was taken for the open post’s, and Back did nothing), and an entry left by an older version', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const open = (k) => page.evaluate((i) => window.__xmc.view.cards.filter((t) => t.el && t.el.isConnected)[i].el.querySelector('.xmc-text').click(), k);
+    const isOpen = () => page.evaluate(() => !!window.__xmc.postView);
+    await open(0); await page.waitForFunction(() => !!window.__xmc.postView, null, { timeout: 5000 }); await page.waitForTimeout(400);
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !window.__xmc.postView, null, { timeout: 5000 });
+    await page.waitForTimeout(150);
+    await open(1); await page.waitForFunction(() => !!window.__xmc.postView, null, { timeout: 5000 }); await page.waitForFunction(() => !window.__xmc.state.peek && history.state && history.state.xmcView, null, { timeout: 15000 }); await page.waitForTimeout(1600); // (its comments in, X's side quiet: as on real X, where Back then did nothing)
+    await page.goBack(); await page.waitForTimeout(800);
+    assert.equal(await isOpen(), false, 'Back closed the second post');
+    assert.equal(await page.evaluate(() => location.pathname), '/home/', 'still on Home');
+    // an entry an older version left (its mark was just `true`), under a post opened now
+    await page.waitForTimeout(4500); // (quiet: leftovers are tidied away)
+    await page.evaluate(() => history.pushState({ xmcView: true }, '', location.href));
+    await open(2); await page.waitForFunction(() => !!window.__xmc.postView, null, { timeout: 5000 }); await page.waitForFunction(() => !window.__xmc.state.peek && history.state && history.state.xmcView, null, { timeout: 15000 }); await page.waitForTimeout(1600); // (its comments in, X's side quiet: as on real X, where Back then did nothing)
+    await page.goBack(); await page.waitForTimeout(800);
+    assert.equal(await isOpen(), false, 'Back closed it over the old entry too');
+  });
+}, 60000);
+
+browserTest('when X folds its menu to icons, the Columns button turns round at once, under the round Post button, and back again when it unfolds', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, leftPanel: 'full' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const geo = () => page.evaluate(() => { const p = document.getElementById('xmc-pill').getBoundingClientRect(), b = document.querySelector('[data-testid="SideNav_NewTweet_Button"]').getBoundingClientRect(); return { pw: Math.round(p.width), pc: Math.round(p.left + p.width / 2), bw: Math.round(b.width), bc: Math.round(b.left + b.width / 2) }; });
+    const wide = await geo();
+    assert.equal(wide.pw, wide.bw, 'as wide as Post');
+    // X's narrow-window menu: the column shrinks and Post becomes a 50px circle (the stand-in does not do it by itself)
+    await page.evaluate(() => { const st = document.createElement('style'); st.id = 'fold'; st.textContent = 'header[role=banner], header[role=banner] nav { width: 68px !important; max-width: 68px !important; overflow: hidden !important; } [data-testid=SideNav_NewTweet_Button] { width: 50px !important; min-width: 0 !important; }'; document.head.append(st); });
+    await page.waitForTimeout(120); // (well under a tick's turn)
+    const folded = await geo();
+    assert.ok(folded.pw <= 52, 'round: ' + folded.pw + 'px wide');
+    assert.ok(Math.abs(folded.pc - folded.bc) <= 2, 'under Post: ' + folded.pc + ' vs ' + folded.bc);
+    await page.evaluate(() => document.getElementById('fold').remove());
+    await page.waitForTimeout(120);
+    const back = await geo();
+    assert.equal(back.pw, back.bw, 'full width again');
+    assert.ok(Math.abs(back.pc - back.bc) <= 2, 'lined up again');
+  });
+}, 60000);
+
+browserTest('a press on a tab in the bar is not lost when X redraws its tabs during it (the buttons are kept, not built again), and the ring moves with the press', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, hideForYou: false, keepFollowing: false, homeDefault: 'forYou' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const xTabs = () => page.evaluate(() => [...document.querySelectorAll('[role="tablist"] [role="tab"]')].filter((x) => !x.closest('#xmc-root')).map((x) => x.getAttribute('aria-selected')));
+    await page.waitForFunction(() => document.querySelectorAll('#xmc-root .xmc-tabs button').length === 2, null, { timeout: 8000 });
+    assert.deepEqual(await xTabs(), ['true', 'false'], 'For you to begin with');
+    const before = await page.evaluateHandle(() => document.querySelectorAll('#xmc-root .xmc-tabs button')[1]);
+    const box = await page.locator('#xmc-root .xmc-tabs button').nth(1).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => { const t = [...document.querySelectorAll('[role="tablist"] [role="tab"]')].filter((x) => !x.closest('#xmc-root'))[0]; const leaf = [...t.querySelectorAll('*')].reverse().find((n) => n.childElementCount === 0 && n.textContent.trim()) || t; leaf.textContent = 'For you!'; }); // (X redrawing its tabs mid-press)
+    await page.waitForFunction(() => [...document.querySelectorAll('#xmc-root .xmc-tabs button')].some((b) => b.textContent === 'For you!'), null, { timeout: 5000 });
+    await page.mouse.up();
+    assert.equal(await page.evaluate((b) => b.isConnected && b.classList.contains('on'), before), true, 'the same button, ringed at once');
+    await page.waitForFunction(() => { const x = [...document.querySelectorAll('[role="tablist"] [role="tab"]')].filter((t) => !t.closest('#xmc-root')); return x[1] && x[1].getAttribute('aria-selected') === 'true'; }, null, { timeout: 5000 });
+  });
+}, 60000);
+
 browserTest('a profile has its own search in the top bar: the words, from that account, on X\u2019s search page', async (e) => {
   const h = await e.open('/user5', { width: 1600, height: 850, settings: { v: 10, hintSeen: true } });
   await checked(h, async () => {
