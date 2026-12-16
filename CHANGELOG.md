@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.60.4
+
+- **Search X from the columns.** On a search page your words are in the top bar: change them and press Enter to search again, staying in columns and on the same tab (Latest, Media…). Esc puts back the words you searched. Elsewhere a magnifier in the bar opens the box (a profile keeps its own "search this account" box).
+- Tests: the search box, end to end.
+
 ## 0.60.3
 
 - **Bookmarks no longer gives up when X's first answer goes by unseen.** On real X, Bookmarks sometimes showed "Columns stopped working here… No timeline data arrived", though X's own page had the posts. Now, after six seconds with nothing, X is woken once (its tab pressed, as Refresh does, then its list scrolled to the end), and the columns fill.

@@ -1024,7 +1024,46 @@
       if ((location.pathname.replace(/\/+$/, '') || '/') === '/search') state.trial = '/search';
     }
   } catch { /* storage blocked */ }
+  // Search X from the columns (asked for, 2026-12-16): on a search page the words are in the bar, to change and search again without leaving the
+  // columns; elsewhere a magnifier opens the box (with Explore and the right panel hidden there was nowhere to search). A profile has its own.
+  const gsInput = h('input', { type: 'search', className: 'xmc-gsq', placeholder: 'Search X', 'aria-label': 'Search X', hidden: true });
+  const gsBtn = h('button', { className: 'xmc-gsbtn', type: 'button', title: 'Search X', 'aria-label': 'Search X', onclick: () => {
+    if (!gsInput.hidden && gsInput.value.trim()) { searchX(); return; }
+    gsInput.hidden = !gsInput.hidden;
+    if (!gsInput.hidden) { gsInput.focus(); gsInput.select(); }
+  } }, icon('search'));
+  const xSearch = h('span', { className: 'xmc-xsearch', hidden: true }, gsInput, gsBtn);
+  const searchParams = () => { const r = feedRoute(), i = r.indexOf('?'); return new URLSearchParams(i < 0 ? '' : r.slice(i)); };
+  const onSearchPage = () => feedKind() === 'search';
+  function searchX() {
+    const words = gsInput.value.trim();
+    if (!words) return;
+    const now = searchParams();
+    if (onSearchPage() && words === (now.get('q') || '').trim()) { gsInput.blur(); return; } // (the same words: nothing to do)
+    try { sessionStorage.setItem(SEARCH_COLS, '1'); } catch { /* storage blocked: X's own page, with the pill */ }
+    const f = onSearchPage() ? now.get('f') : null; // (on a search page the kind you were looking at stays: Latest, Media...)
+    location.assign('/search?q=' + encodeURIComponent(words) + '&src=typed_query' + (f ? '&f=' + encodeURIComponent(f) : ''));
+  }
+  gsInput.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // (X's own letter keys and ours stay out of the box)
+    if (e.key === 'Escape') {
+      e.preventDefault(); // (a search box empties itself on Esc, after this: the words searched would be gone)
+      if (onSearchPage()) { gsInput.value = searchParams().get('q') || ''; gsInput.blur(); } else { gsInput.value = ''; gsInput.hidden = true; gsBtn.focus(); }
+      return;
+    }
+    if (e.key === 'Enter') searchX();
+  });
+  function xSearchSync() {
+    const kind = feedKind();
+    xSearch.hidden = kind === 'profile';
+    if (kind === 'search') {
+      gsInput.hidden = false;
+      if (document.activeElement !== gsInput) { const q = searchParams().get('q') || ''; if (gsInput.value !== q) gsInput.value = q; }
+    } else if (xSearch.dataset.was === 'search' && document.activeElement !== gsInput) { gsInput.value = ''; gsInput.hidden = true; }
+    xSearch.dataset.was = kind;
+  }
   function profSearchSync() {
+    xSearchSync();
     const seg = feedRoute().split('?')[0].split('/').filter(Boolean);
     const who = feedKind() === 'profile' && seg.length ? seg[0] : '';
     profSearch.hidden = !who;
@@ -1072,7 +1111,7 @@
     openMenu(menuBtn, items);
   }
   const pageTitleEl = h('span', { className: 'xmc-pagetitle', hidden: true });
-  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, profSearch, pinsBtn, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
+  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, profSearch, xSearch, pinsBtn, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
   const row2 = h('div', { className: 'xmc-bar2' }, ...Object.values(viewEls), ...Object.values(kindEls)); // the "All / Tweets / Retweets / ..." views, on a line of their own
   // Likes and Bookmarks: a row of its own under the bar (see "Search and narrowing" below): a search box (Likes only: X searches Bookmarks itself), a chip for
   // each account among the posts loaded, Pictures / Video / Links, and what has been read, with a button to read older ones

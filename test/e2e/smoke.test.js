@@ -3788,6 +3788,36 @@ browserTest('a feed that has had nothing for six seconds while X\u2019s own page
   }
 }, 90000);
 
+browserTest('search X from the columns: on a search page your words are in the bar, to change and search again in columns; elsewhere a magnifier opens the box (not on a profile, which has its own)', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => { const s = document.querySelector('.xmc-xsearch'); return s && !s.hidden && document.querySelector('.xmc-gsq').hidden; }, null, { timeout: 8000 });
+    await page.click('.xmc-gsbtn');
+    await page.fill('.xmc-gsq', 'sutton hoo');
+    await Promise.all([page.waitForURL(/\/search\?/, { timeout: 8000 }), page.press('.xmc-gsq', 'Enter')]);
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'sutton hoo');
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-on'), null, { timeout: 10000 }); // (started from the columns: in columns)
+    await page.waitForFunction(() => { const i = document.querySelector('.xmc-gsq'); return i && !i.hidden && i.value === 'sutton hoo'; }, null, { timeout: 8000 });
+    await page.fill('.xmc-gsq', 'viking helmet');
+    await Promise.all([page.waitForURL(/viking/, { timeout: 8000 }), page.press('.xmc-gsq', 'Enter')]);
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmc-on'), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('.xmc-gsq').value === 'viking helmet', null, { timeout: 8000 });
+    // letters typed in the box are the box's: not the keys'
+    await page.click('.xmc-gsq'); await page.keyboard.press('End'); await page.keyboard.type(' jk');
+    assert.equal(await page.inputValue('.xmc-gsq'), 'viking helmet jk');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.inputValue('.xmc-gsq'), 'viking helmet', 'Esc puts back the words searched');
+  });
+  const p = await e.open('/user5', { width: 1600, height: 850, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(p, async () => {
+    await e.ready(p.page);
+    await p.page.waitForFunction(() => { const s = document.querySelector('.xmc-psearch'); return s && !s.hidden; }, null, { timeout: 8000 });
+    assert.equal(await p.page.evaluate(() => document.querySelector('.xmc-xsearch').hidden), true, 'a profile: its own search only');
+  });
+}, 90000);
+
 browserTest('pointing at a Pins tile shows the heart with the number of likes beside it (and no number with counts turned off)', async (e) => {
   for (const counts of [true, false]) {
     const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, homePins: true, counts } });

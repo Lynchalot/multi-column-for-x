@@ -1074,6 +1074,12 @@ html.xmc-themed #xmc-sidetab:focus-visible, html.xmc-themed :is(header[role="ban
 .xmc-psbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .xmc-psq { width: 200px; height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; font: inherit; font-size: 14px; }
 .xmc-psq[hidden] { display: none; }
+/* (the box that searches X: as the profile's) */
+.xmc-xsearch:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.xmc-gsbtn { display: inline-flex !important; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 6px !important; }
+.xmc-gsbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.xmc-gsq { width: 220px; min-width: 90px; flex: 0 1 220px; height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); background: transparent; color: inherit; font: inherit; font-size: 14px; }
+.xmc-gsq[hidden] { display: none; }
 
 /* More to explore: an open post as a close-up page (Pinterest's opened pin): the page's own colour, the post at the top left of a grid of tiles
    that runs beside it and on below it; the page scrolls (and stops at its end) */
