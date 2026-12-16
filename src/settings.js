@@ -99,6 +99,7 @@ var XMCSettings = (function () {
         { key: 'commentsIn', type: 'select', def: 'panel', label: 'Open comments', options: [['panel', 'In the post panel'], ['card', 'Inside the card']] },
         { key: 'bigText', type: 'bool', def: true, label: 'Set short posts that are only words in larger type' },
         { key: 'hoverVideo', type: 'bool', def: true, label: 'Play a muted preview when I point at a video' },
+        { key: 'actionsRow', type: 'select', def: 'hover', label: 'Like, repost and save buttons on a post', options: [['hover', 'Show when I point at the post'], ['always', 'Always show']] },
         { key: 'hoverActions', type: 'bool', def: true, label: 'Show like, repost and save on a picture when I point at it' },
         { key: 'tallPhotos', type: 'select', def: 'cap', label: 'Tall pictures', options: [['cap', 'Trim to fit (click to see all of it)'], ['full', 'Show in full']] },
         { key: 'counts', type: 'bool', def: true, label: 'Show reply, repost and like counts' },
@@ -154,8 +155,9 @@ var XMCSettings = (function () {
         { key: 'textSize', type: 'select', def: 'normal', label: 'Text size in posts and the post panel', options: [['small', 'Smaller'], ['normal', 'Normal'], ['large', 'Larger'], ['xlarge', 'Largest'], ['fit', 'Fit to screen (the post panel and Reels grow with the window; posts in columns stay Normal)']] },
         { key: 'theme', type: 'select', def: 'x', label: 'Colour theme', native: true, options: [['x', 'X (as it is)']].concat(THEMES.map((t) => [t.id, t.name])) },
         { key: 'themeNative', type: 'bool', def: true, label: 'Use the theme on X\u2019s own pages', native: true },
-        { key: 'savedGallery', type: 'bool', def: false, label: 'Bookmarks, Likes and folders as a gallery', hidden: true }, // (the Columns / Gallery switch in the bar on those pages)
-        { key: 'mediaGallery', type: 'bool', def: true, label: 'A profile\u2019s Media tab as a gallery' },
+        { key: 'homePins', type: 'bool', def: false, label: 'Home as pins', hidden: true }, // (the Pins button in the bar on Home)
+        { key: 'savedPins', type: 'bool', def: false, label: 'Bookmarks, Likes and folders as pins', hidden: true }, // (the Pins button in the bar on those pages)
+        { key: 'mediaPins', type: 'bool', def: true, label: 'A profile\u2019s Media tab as pins' }, // (was a gallery until 0.60: see normalize)
         { key: 'cardStyle', type: 'select', def: 'raised', label: 'Card background', options: [['raised', 'Slightly lighter (or darker) than the page'], ['flat', 'None']] },
         { key: 'customCss', type: 'textarea', def: '', label: 'Custom CSS', native: true },
       ],
@@ -231,10 +233,13 @@ var XMCSettings = (function () {
   // the old default of a setting, as older versions saved it: dropped (it was never a choice) so the new default applies
   const OLD_DEFAULTS = { 3: { dlPattern: 'X/{account}/{tweetId}-{serial}' }, 4: { dlFolder: '' }, 5: { minColWidth: 440 } };
 
+  // settings no longer offered: carried over by normalize, then taken out of storage at the next save (left there, an old value would be read again over a choice made since)
+  const RETIRED = ['savedGallery', 'mediaGallery'];
+
   // What to store: only what differs from the defaults (so a future default change reaches everyone),
   // and the keys to clear because they're back at their default.
   function diff(settings) {
-    const set = { v: VERSION }, clear = [];
+    const set = { v: VERSION }, clear = [...RETIRED];
     for (const k of Object.keys(DEFAULTS)) {
       if (JSON.stringify(settings[k]) !== JSON.stringify(DEFAULTS[k])) set[k] = settings[k]; else clear.push(k);
     }
@@ -251,6 +256,9 @@ var XMCSettings = (function () {
     for (const [ver, olds] of Object.entries(OLD_DEFAULTS)) {
       if (from < Number(ver)) { raw = Object.assign({}, raw); for (const [k, old] of Object.entries(olds)) if (raw[k] === old) delete raw[k]; }
     }
+    // Gallery (rows of pictures) gave way to Pins in 0.60: a page you had set to the gallery opens in pins, and a Media tab you had set to columns stays so
+    if (raw.savedPins === undefined && raw.savedGallery === true) raw = Object.assign({}, raw, { savedPins: true });
+    if (raw.mediaPins === undefined && raw.mediaGallery === false) raw = Object.assign({}, raw, { mediaPins: false });
     if (raw.mutedWords === undefined && typeof raw.muted === 'string') raw = Object.assign({}, raw, { mutedWords: raw.muted }); // older versions
     if (raw.nsfw === undefined && raw.autoReveal === true) raw = Object.assign({}, raw, { nsfw: 'show' });
     for (const key of Object.keys(DEFAULTS)) {
@@ -310,7 +318,7 @@ var XMCSettings = (function () {
     return out;
   }
 
-  const api = { SCHEMA, THEMES, themeOf, themeVars, DEFAULTS, INTERNAL, VERSION, PRESETS, presetApplies, freshInstall, normalize, diff, words, handles, PANEL_KEY_ACTIONS, PANEL_KEY_DEFAULTS, panelKeyMap, okKey, keyLabel };
+  const api = { SCHEMA, THEMES, themeOf, themeVars, DEFAULTS, INTERNAL, VERSION, RETIRED, PRESETS, presetApplies, freshInstall, normalize, diff, words, handles, PANEL_KEY_ACTIONS, PANEL_KEY_DEFAULTS, panelKeyMap, okKey, keyLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   return api;
 })();

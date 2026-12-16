@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.60.0
+- **Like, repost and save show when you point at a post.** The row of buttons now appears in the post's name line while you point at it (or pick it with the keys, or while its comments are open), and takes no room otherwise: every post is about 30 px shorter, so more fit on screen. Nothing moves when it comes and goes. Touch screens always show it. Settings → "Like, repost and save buttons on a post" → Always show puts it back under each post.
+- **Pins.** Home, Bookmarks, Likes, folders and a profile's Media tab have a Pins button in the bar: narrow columns of tiles as on Pinterest (the picture first, a few words and the name under it; like and save when you point; videos play a preview). Posts of only words are tiles too. A tile opens its post as a card does. Press it again for columns. Each page remembers its own choice; Home keeps it on every feed tab.
+- **Gallery is now Pins.** The gallery (rows of pictures) on Media tabs, Bookmarks and Likes is replaced by Pins, which does the same job and shows posts of words too. A page you had in the gallery opens in Pins; a Media tab you had in columns stays in columns.
+- **The left menu no longer shrinks to icons for a moment.** While a post's comments load behind the scenes, a still copy of the menu stands in for X's own. On X's new site the copy was drawn as X's narrow menu (icons only, a round Post button, the Columns button cut off). It now looks exactly like the menu it stands in for.
+- **No more jerks upward at the end of the feed.** While more posts loaded, the loading line and the grey placeholders came and went and the page got shorter for a moment, pulling the view up by 12 to 35 px each time. The page now never gets shorter under you there.
+- **Pressing Pins (or going back to columns) keeps your place:** the post you were looking at stays at the top of the screen instead of the feed starting again from the top. The same goes for any setting that changes how posts look.
+- **The Twitter look works again on X's new site.** The bird is back in place of X's logo. On the new site the logo is a plain link above the menu, with no heading around it, so the bird never found it.
+- **The like, repost and save row sits on the line with the @handle and time**, not over the name, so a long name is no longer covered when you point at a post. The counts show as before.
+- **Videos have their controls while they preview.** Pointing at a video plays it muted, and mute, volume and the time bar are now there at once. Before, the controls appeared only after a click, and the speaker button was hidden by the new row, so there was no way to turn the sound on. A press on the control strip does what that control does; a press anywhere else on the video still plays it with sound.
+- **Tall videos are no taller than 4:5**, as tall pictures already were, and shown whole with bars at the sides. A phone video used to stand nearly twice as tall as the column was wide.
+- **Opening a post in Pins with the text size on Fit to screen** no longer covers the tiles beside it.
+- **The keys work on Pins tiles:** like, save and moving left and right act on the tile you point at.
+- Tests: the row (hidden until you point, nothing moves, it works, the keys and open comments show it, Always), Pins on Home, Bookmarks and a Media tab, older Gallery choices carried over, the menu copy's look, no pull-up at the end of the feed, and the place kept on pressing Pins.
+
 ## 0.59.0
 - **Switching feeds on Home takes on the first click.** While a feed was switching, X redrew its tabs a few times and the bar rebuilt its buttons each time. A click landing during that was lost, so For you, Following and your pinned Lists sometimes needed a second click. The buttons now stay put and only their highlight changes, and the highlight moves the moment you click.
 

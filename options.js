@@ -391,7 +391,7 @@
     if (it.key === 'theme') applyTheme();
     const el = document.getElementById('opt-' + it.key);
     if (el) { if (el.type === 'checkbox') el.checked = !!def; else el.value = def; }
-    if (storage) storage.remove(it.key).catch((e) => say('Could not save: ' + e));
+    if (storage) storage.remove([it.key, ...(S.RETIRED || [])]).catch((e) => say('Could not save: ' + e)); // (and settings no longer offered, which could otherwise speak for it again)
     else { try { localStorage.setItem('xmc.settings', JSON.stringify(S.diff(settings).set)); } catch { /* ignore */ } }
     setTimeout(refreshPresets, 0);
     refreshMarks();

@@ -14,7 +14,10 @@ var XMCSite = (function () {
   const SVGNS = 'http://www.w3.org/2000/svg';
   // Where X draws its logo. Found by position in the page (the sidebar's <h1> link), not by what the
   // drawing looks like, because X redraws its logo from time to time.
-  const LOGO_SVGS = ':is(header[role="banner"], [data-xmc-bar="nav"]) h1 svg, :is(header[role="banner"], [data-xmc-bar="nav"]) a[aria-label="X"] svg, :is(header[role="banner"], [data-xmc-bar="nav"]) a[aria-label="Twitter"] svg';
+  // (X's new site, 2026-12: no h1, and the logo is a plain link to Home above the menu, outside its <nav>; while the columns are up it is
+  // also the button that folds the menu, so its label is ours, not "X": found as the link to Home that is not one of the menu's own)
+  const BARS = ':is(header[role="banner"], [data-xmc-bar="nav"])';
+  const LOGO_SVGS = [BARS + ' h1 svg', BARS + ' a[aria-label="X"] svg', BARS + ' a[aria-label="Twitter"] svg', BARS + ' a[data-xmc-logo] svg', BARS + ' a[href="/home"]:not([data-testid]):not(nav a) svg', '#xmc-navfreeze a[href="/home"]:not([data-testid]):not(nav a) svg'].join(', ');
   const FAVICON = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1d9bf0" d="${BIRD}"/></svg>`);
 
   let current = null;

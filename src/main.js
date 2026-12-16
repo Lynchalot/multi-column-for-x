@@ -482,6 +482,7 @@
     gear: ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
     close: ['M18 6L6 18', 'M6 6l12 12'],
     columns: ['M4 4h4.5v16H4z', 'M9.75 4h4.5v10.5h-4.5z', 'M15.5 4H20v13h-4.5z'],
+    grid: ['M4 4h7v9H4z', 'M13 4h7v5h-7z', 'M4 15h7v5H4z', 'M13 11h7v9h-7z'], // (Pins: tiles of different heights)
     play: ['M8 5l11 7-11 7z'],
     prev: ['M15 18l-6-6 6-6'],
     next: ['M9 18l6-6-6-6'],
@@ -606,7 +607,9 @@
   const fadeIn = (img) => { if (!(img.complete && img.naturalWidth)) { img.classList.add('xmc-fade'); const done = () => img.classList.remove('xmc-fade'); img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); } return img; };
   const clampRatio = (w, hh, floor) => Math.max(floor || 0.6, Math.min(3, w / hh));
   // a single picture taller than this shape is cropped (the lightbox still shows all of it)
-  const photoFloor = (m) => (m && m.type === 'photo' && settings.tallPhotos === 'cap' ? 0.8 : 0.6);
+  // (a tall video no taller than 4:5 either: a phone video ran up to 1.7 times the column's width, too big beside the posts around it; it is fitted
+  // inside that box, with bars at its sides, not cropped; full screen or the open post shows it at its own size)
+  const photoFloor = (m) => (m && (m.type === 'video' || (m.type === 'photo' && settings.tallPhotos === 'cap')) ? 0.8 : 0.6);
 
   function pickMp4(m) {
     // cards are small: prefer the best rendition up to ~1.3 Mbps, else the smallest available
@@ -645,9 +648,8 @@
   const idleVideoOf = (el) => { const b = el && el.closest && el.closest('.xmc-video.xmc-idle'); return b ? b.querySelector('video') : null; };
   // A card's lone picture: X's 'medium' (1200 px on its long side) unless the card shows it bigger than that on this screen. 'large' (2048 px) in a
   // 500-px column is three times the pixels to fetch, decode and hand to the graphics card, and pictures landing while you scroll were the
-  // stalls left (measured on real X at 3400 px: frames of 100 ms to 1 s with no script running). The gallery's tiles can be big: 'large' there.
+  // stalls left (measured on real X at 3400 px: frames of 100 ms to 1 s with no script running). 
   function cardPhotoSize(m) {
-    if (galleryOn()) return 'large';
     if (!view.colPx) view.colPx = Math.round((scroller.clientWidth || innerWidth) / Math.max(1, colCount()));
     const ratio = clampRatio(m.w, m.h, photoFloor(m)) || 1; // (width over height, as the card shows it)
     const long = Math.max(view.colPx, view.colPx / ratio) * (window.devicePixelRatio || 1);
@@ -656,7 +658,7 @@
   function renderMedia(t) {
     const list = t.media.slice(0, 4);
     const n = list.length;
-    const box = h('div', { className: 'xmc-media ' + (n === 1 ? 'single' : 'grid n' + n) + (n === 1 && photoFloor(list[0]) > 0.6 ? ' xmc-cap' : '') });
+    const box = h('div', { className: 'xmc-media ' + (n === 1 ? 'single' : 'grid n' + n) + (n === 1 && photoFloor(list[0]) > 0.6 ? ' xmc-cap' : '') + (n === 1 && list[0].type === 'video' && list[0].w / list[0].h < 0.8 ? ' xmc-vtall' : '') });
     let photoIdx = 0;
     const blurFrom = []; // the pictures a sensitive box is blurred from: a photo itself, or a clip's poster
     for (const m of list) {
@@ -912,11 +914,15 @@
     actions.append(actionBtn('share', 'Copy link', 'link'));
     if (t.counts.quote > 0) actions.append(h('a', { className: 'xmc-qlink xmc-nav', href: t.url + '/quotes', textContent: fmt(t.counts.quote) + ' ' + T('quotes') }));
     if (t.counts.views) actions.append(h('span', { className: 'xmc-views xmc-n', textContent: fmt(t.counts.views) + ' views' }));
-    card.append(actions);
+    // shown when you point at the post: the row sits in the header line, over the right of the name, and takes no room of its own (the
+    // card is that much shorter); always on a touch screen, which has no pointing, and with the setting at Always
+    if (rowOnHover()) { card.classList.add('xmc-hrow'); card.querySelector(':scope > .xmc-head').insertBefore(actions, card.querySelector(':scope > .xmc-head > .xmc-moreBtn')); }
+    else card.append(actions);
     if (!card.querySelector('.xmc-savepin')) { const pin = savePin(t); if (pin) { pin.classList.add('xmc-savepin-card'); card.append(pin); } } // (a post without pictures: at the card's corner)
     updateActions(t, card);
     return card;
   }
+  const rowOnHover = () => settings.actionsRow !== 'always' && !matchMedia('(hover: none)').matches;
   function updateActions(t, card) {
     const places = card ? [card] : [t.el, postView && postView.t === t ? postView.side : null, postView && postView.t === t ? postView.rail || null : null, postView && postView.t === t ? postView.panel.querySelector('.xmc-vsticky') : null, ...(postView && postView.el ? postView.el.querySelectorAll(':scope > .xmc-explore .xmc-pin[data-id="' + CSS.escape(String(t.id)) + '"]') : [])]; // (and its tiles on the More to explore page)
     for (const where_ of places) {
@@ -947,8 +953,9 @@
 
   // rough card height, used only to spread a batch of new cards over the columns
   function estimate(t, w) {
+    if (pinsOn()) { const m = pinPic(t); return Math.round((m ? Math.min(w * 2.2, w / Math.max(1 / 2.2, (m.w || 4) / (m.h || 3))) + 34 : 150) + (pinWords(t) && m ? 24 : 0)); }
     const density = pageLayout().density;
-    let hh = (density === 'normal' ? 100 : 84) + (t.repostedBy ? 22 : 0);
+    let hh = (density === 'normal' ? 100 : 84) - (rowOnHover() ? 30 : 0) + (t.repostedBy ? 22 : 0);
     hh += Math.ceil(textLength(t.segs) / Math.max(20, w / (7.4 * textScale()))) * 21 * textScale() + 8;
     if (t.media.length) hh += density === 'text' && !t.revealed ? 36 : (t.media.length === 1 ? w * Math.min(1 / clampRatio(t.media[0].w, t.media[0].h, photoFloor(t.media[0])), 1.67) : w * 0.5625) * (density === 'compact' ? 0.7 : 1);
     if (t.card) hh += density === 'normal' ? 200 : density === 'compact' ? 150 : 70;
@@ -972,9 +979,8 @@
   const gearBtn = h('button', { className: 'xmc-gear', title: 'Settings', type: 'button', onclick: () => openOptions() }, icon('gear'));
   const healthBtn = h('button', { className: 'xmc-health', type: 'button', hidden: true, textContent: '\u26a0', onclick: () => reportProblem() });
   const reelsBtn = btn('Reels', 'One post at a time, scrolled up and down', () => enterReels(), 'xmc-reelsbtn');
-  // A profile's Media tab as a gallery or as columns: the switch is in the bar on that tab only (see "The gallery" below)
-  const galSwitch = h('div', { className: 'xmc-galswitch', role: 'group', 'aria-label': 'How the media is shown', hidden: true },
-    ...[['columns', 'Columns'], ['gallery', 'Gallery']].map(([mode, label]) => { const b = h('button', { type: 'button', textContent: label, 'aria-pressed': 'false', onclick: () => setGallery(mode === 'gallery') }); b.dataset.mode = mode; return b; }));
+  // Pins or columns, on Home, Bookmarks, Likes and a Media tab (see "Pins" below)
+  const pinsBtn = h('button', { className: 'xmc-pinsbtn', type: 'button', hidden: true, 'aria-pressed': 'false', title: 'Show the posts as pins, pictures first (press again for columns)', onclick: () => togglePins() }, icon('grid'), 'Pins');
   reelsBtn.hidden = true;
   // A profile's own search (X has one on a profile): the words, from that account, newest first, as X's search page
   const psInput = h('input', { type: 'search', className: 'xmc-psq', placeholder: 'Search posts', 'aria-label': 'Search this account\u2019s posts', hidden: true });
@@ -1046,7 +1052,7 @@
     openMenu(menuBtn, items);
   }
   const pageTitleEl = h('span', { className: 'xmc-pagetitle', hidden: true });
-  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, profSearch, galSwitch, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
+  const row1 = h('div', { className: 'xmc-bar1' }, pageTitleEl, tabsEl, h('span', { className: 'xmc-spacer' }), healthBtn, profSearch, pinsBtn, reelsBtn, seenBtn, refreshBtn, showBtn, colBtn, densityBtn, nsfwBtn, gearBtn, menuBtn);
   const row2 = h('div', { className: 'xmc-bar2' }, ...Object.values(viewEls), ...Object.values(kindEls)); // the "All / Tweets / Retweets / ..." views, on a line of their own
   // Likes and Bookmarks: a row of its own under the bar (see "Search and narrowing" below): a search box (Likes only: X searches Bookmarks itself), a chip for
   // each account among the posts loaded, Pictures / Video / Links, and what has been read, with a button to read older ones
@@ -1060,7 +1066,6 @@
   const bar = h('div', { className: 'xmc-bar' }, row1, findRow); // (row2, the chips, is no longer shown: its choices are in the Show menu)
   const statusEl = h('div', { className: 'xmc-status' });
   const colsEl = h('div', { className: 'xmc-cols' });
-  const galEl = h('div', { className: 'xmc-gallery', hidden: true });
   const loaderText = h('span', { textContent: 'Loading more…' });
   const diagBtn = btn('Report a problem', 'Opens the issue page and copies a private snapshot (no post text) to paste into it', () => reportProblem(), 'xmc-diagbtn');
   const loaderEl = h('div', { className: 'xmc-loader', hidden: true }, spinner(), loaderText, diagBtn);
@@ -1072,7 +1077,7 @@
       btn('Show what I\u2019ve read', '', () => toggleSeen()),
       btn('Keep loading older posts', '', () => { view.keepGoing = true; view.caughtUp = false; const f = activeFeed(); if (f) pump(); guard('render', renderFeed); })));
   const profileEl = h('section', { className: 'xmc-profile', hidden: true });
-  const scroller = h('div', { className: 'xmc-scroller', tabIndex: -1 }, colsEl, galEl, loaderEl, caughtEl, endEl, statusEl);
+  const scroller = h('div', { className: 'xmc-scroller', tabIndex: -1 }, colsEl, loaderEl, caughtEl, endEl, statusEl);
   // The columns' scrollbar, drawn here: it shows while they scroll and a moment after, or with the pointer at the right edge, and takes no room. The browser's is
   // a strip that stays on the page where there are no overlay scrollbars (Firefox on Linux, some Zen set-ups). The look is the panel's (sideScrollbar).
   const barThumb = h('div', { className: 'xmc-csthumb' });
@@ -1100,7 +1105,7 @@
   });
   colsBar.addEventListener('pointerdown', (e) => { if (e.target !== colsBar) return; e.stopPropagation(); scroller.scrollBy({ top: (e.clientY < barThumb.getBoundingClientRect().top ? -1 : 1) * scroller.clientHeight * 0.9 }); }); // (on the track: a page up or down)
   colsBar.addEventListener('wheel', (e) => { e.preventDefault(); scroller.scrollBy({ top: e.deltaMode === 2 ? e.deltaY * scroller.clientHeight : wheelPx(e, e.deltaY) }); }, { passive: false }); // (the wheel over it scrolls the columns, not X's page behind)
-  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(barSoon); ro.observe(scroller); ro.observe(colsEl); ro.observe(galEl); }
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(barSoon); ro.observe(scroller); ro.observe(colsEl); }
   const hintEl = h('div', { className: 'xmc-hint', hidden: true },
     h('ul', {},
       ...['Click a post to open it, or press Enter to open the first one.', 'Esc closes posts and the arrow keys move between posts.', 'Point at a picture to like, repost or save it.',
@@ -1467,6 +1472,24 @@
     if (!e.repeat) openPostView(first, false);
     return true;
   }
+  // Put a post at `gap` px from the top of the columns and keep it there for a moment: the posts above it are drawn at their real sizes over the next frames
+  // (a guess until then), which pushed it down by as much as 150 px. Any scroll, key or press of yours ends it at once.
+  function holdPlace(el, gap) {
+    let n = 0, done = false;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => put()) : null; // (a column that changes size is put right after layout, before it is painted: no frame in the wrong place)
+    const stop = () => { done = true; if (ro) ro.disconnect(); for (const [ev, fn] of offs) scroller.removeEventListener(ev, fn, true); };
+    const offs = ['wheel', 'keydown', 'pointerdown', 'touchstart'].map((ev) => [ev, stop]);
+    for (const [ev, fn] of offs) scroller.addEventListener(ev, fn, { capture: true, passive: true });
+    const put = () => {
+      if (done) return;
+      if (!el.isConnected) { stop(); return; }
+      const d = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - gap;
+      if (Math.abs(d) > 1) scroller.scrollTop += d;
+    };
+    if (ro) for (const c of columns) ro.observe(c);
+    const tick = () => { if (done) return; put(); if (++n < 30) requestAnimationFrame(tick); else stop(); };
+    tick();
+  }
   function firstCardInView() {
     const box = scroller.getBoundingClientRect();
     const seen = view.cards.find((c) => { const el = c.el; if (!el || !el.isConnected || el.hidden) return false; const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > box.top + 40 && r.top < box.bottom - 40; });
@@ -1590,7 +1613,7 @@
   const HOVER_QUIET = 1200;
   function hoverCard() { // the card under the pointer (always on screen)
     if (!pointerAt.in) return null;
-    const el = document.elementFromPoint(pointerAt.x, pointerAt.y), card = el && el.closest && el.closest('.xmc-card, .xmc-tile'), t = card && tweetOf.get(card);
+    const el = document.elementFromPoint(pointerAt.x, pointerAt.y), card = el && el.closest && el.closest('.xmc-card, .xmc-ptile'), t = card && tweetOf.get(card);
     return t && view.cards.includes(t) ? t : null;
   }
   const hoverFree = () => vimOn() && !postView && !lightbox && !root.hidden && Date.now() - vk.at > HOVER_QUIET;
@@ -1601,7 +1624,7 @@
     if (dx * dx + dy * dy < 36) return; // (the browser repeats a move when the page scrolls under the pointer: that is not one)
     hoverAt.x = e.clientX; hoverAt.y = e.clientY;
     if (!hoverFree()) return;
-    const card = e.target.closest && e.target.closest('.xmc-card, .xmc-tile'), t = card && tweetOf.get(card);
+    const card = e.target.closest && e.target.closest('.xmc-card, .xmc-ptile'), t = card && tweetOf.get(card);
     if (t && t !== state.kcard && view.cards.includes(t)) mark(t, false);
   }, { passive: true });
   scroller.addEventListener('pointerleave', () => { pointerAt.in = false; }, { passive: true });
@@ -1635,7 +1658,6 @@
   function moveCard(dir) { // up, down: along the column; left, right: the next column over, at about the same height
     const cur = markedSeen();
     if (!cur) { const first = startCard(); if (first) mark(first, false); return; } // (the first press only shows where it is)
-    if (galleryOn()) { moveTile(cur, dir); return; }
     const el = cur.el, col = el.parentElement, i = columns.indexOf(col);
     const cardsIn = (c) => [...c.children].filter((x) => tweetOf.has(x) && !x.hidden);
     let next = null;
@@ -1658,7 +1680,7 @@
   }
   scroller.addEventListener('pointerdown', (e) => { // a press on a card or a tile puts the ring there (so the keys go on from where the mouse was)
     if (!vimOn()) return;
-    const card = e.target.closest && e.target.closest('.xmc-card, .xmc-tile'), t = card && tweetOf.get(card);
+    const card = e.target.closest && e.target.closest('.xmc-card, .xmc-ptile'), t = card && tweetOf.get(card);
     if (t) mark(t, false);
   }, true);
   const panelScroller = (dy) => { // Reels: a very tall picture scrolls first, then the words
@@ -1893,16 +1915,17 @@
   function colCount() {
     const w = colsEl.clientWidth;
     const lay = pageLayout();
+    if (pinsOn()) return XMCLogic.autoCols(w, { minColWidth: PIN_COL, maxAutoCols: 20 }, GAP);
     if (lay.cols > 0) return Math.min(lay.cols, XMCLogic.autoCols(w, { minColWidth: MIN_COL, maxAutoCols: 8 }, GAP));
     if (where() === 'people') return XMCLogic.autoCols(w, { minColWidth: PEOPLE_COL, maxAutoCols: 12 }, GAP); // (a person is a small card: more of them across)
     return XMCLogic.autoCols(w, { minColWidth: XMCLogic.minColFor(settings, lay.density), maxAutoCols: settings.maxAutoCols }, GAP);
   }
-  const layoutSig = () => { const l = pageLayout(); return l.cols + '|' + l.density + '|' + XMCLogic.minColFor(settings, l.density) + '|' + settings.maxAutoCols + '|' + (where() === 'people' ? 'p' : ''); };
+  const layoutSig = () => { const l = pageLayout(); return l.cols + '|' + l.density + '|' + XMCLogic.minColFor(settings, l.density) + '|' + settings.maxAutoCols + '|' + (where() === 'people' ? 'p' : '') + (pinsOn() ? 'P' : ''); };
   // everything that changes which posts pass; when it changes the view is rebuilt
   const FILTER_KEYS = ['filter', 'repostsHome', 'quotesHome', 'repliesHome', 'repostsProfile', 'repostsLists', 'onlyFollowed',
     'hideBlueReplies', 'hideMutedQuotes', 'mutedWords', 'mutedAccounts', 'nsfw', 'seen', 'collapseReposts', 'foldThreads'];
   // everything that changes how a card is built
-  const RENDER_KEYS = ['branding', 'showSource', 'autoplayVideo', 'tallPhotos', 'hoverActions', 'bigText', 'textSize', 'autoTranslate', 'folderButton'];
+  const RENDER_KEYS = ['branding', 'showSource', 'autoplayVideo', 'tallPhotos', 'hoverActions', 'actionsRow', 'bigText', 'textSize', 'autoTranslate', 'folderButton'];
   const TEXT_SCALE = { small: 0.92, normal: 1, large: 1.15, xlarge: 1.3 }; // the stylesheet multiplies every text size in posts and the panel by --xmc-ts
   const textScale = () => TEXT_SCALE[settings.textSize] || 1;
   // Fit to screen: the post panel and Reels (not the posts in the columns) grow with the window, from 1 at 1600 px wide to 1.6 at 3400 and over (CSS zoom on the panel)
@@ -1910,7 +1933,7 @@
   const fitSync = () => { const v = String(fitScale()); if (root.style.getPropertyValue('--xmc-fit') !== v) root.style.setProperty('--xmc-fit', v); };
   const sigOf = (keys) => keys.map((k) => String(settings[k])).join('|') + '|' + where() + '|' + settings.mutedQuoteIds.length;
   const filterSig = () => sigOf(FILTER_KEYS) + '|' + (state.showSeen ? 1 : 0) + '|' + seenEpoch + '|' + findSig();
-  const renderSig = () => RENDER_KEYS.map((k) => String(settings[k])).join('|') + '|' + pageLayout().density + '|' + (galleryOn() ? 'g' : '');
+  const renderSig = () => RENDER_KEYS.map((k) => String(settings[k])).join('|') + '|' + pageLayout().density + '|' + (rowOnHover() ? 'h|' : '') + (pinsOn() ? 'p' : '');
   const passCtx = () => ({
     s: settings, view: settings.filter, where: where(), words: XMCSettings.words(settings.mutedWords),
     accounts: new Set(XMCSettings.handles(settings.mutedAccounts)), quoteIds: new Set(settings.mutedQuoteIds), find: findCtx(),
@@ -1928,7 +1951,7 @@
       let i = 0;
       for (let j = 1; j < heights.length; j++) if (heights[j] < heights[i]) i = j;
       const guess = est || estimate(t, w);
-      if (!t.el) { t.el = renderCard(t); t.elSig = renderSig(); } // elSig: how it was built, so a layout change rebuilds only what is out of date
+      if (!t.el) { t.el = pinsOn() ? pinTile(t) : renderCard(t); t.elSig = renderSig(); } // elSig: how it was built, so a layout change rebuilds only what is out of date
       const el = t.el;
       if (el.dataset.recycled === '1' && !recycled) restoreCard(t, el); // (an empty shell that nothing is counting would stay empty for good)
       // a card that hasn't been drawn yet counts as our estimate (not a flat 420px), so the columns stay level
@@ -1955,7 +1978,28 @@
   // grey placeholder cards at the foot of each column, only while there is blank space on screen and posts are on their way
   const ghostCard = () => h('div', { className: 'xmc-ghost', 'aria-hidden': 'true' },
     h('div', { className: 'xmc-gh' }, h('i'), h('div', {}, h('b'), h('b'))), h('b'), h('b'), h('b', { className: 'pic' }));
-  function clearGhosts() { for (const c of columns) { const g = c.lastElementChild; if (g && g.classList.contains('xmc-ghost')) g.remove(); } }
+  // Taking the placeholders away made the page shorter for a moment when you were at its end, and the browser pulled the view up by that much (on real X, 12 to
+  // 24 px with each batch while scrolling into posts still loading). The columns keep at least the height they had: the floor goes when they are laid out again.
+  // and whatever else makes the columns shorter near the end of the page (a post drawn at last a little smaller than its guessed size): while you are near
+  // the end, the columns keep their height and you keep your place, put right after layout and before the frame is painted
+  let colsH = 0, scrollWas = 0;
+  scroller.addEventListener('scroll', () => { scrollWas = scroller.scrollTop; }, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
+    const h = colsEl.offsetHeight;
+    if (h < colsH - 1 && columns.length && scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - innerHeight) {
+      colsEl.style.minHeight = colsH + 'px';
+      if (scroller.scrollTop < scrollWas - 1) scroller.scrollTop = scrollWas;
+      return;
+    }
+    colsH = h;
+  }).observe(colsEl);
+  function clearGhosts() {
+    const gs = columns.map((c) => c.lastElementChild).filter((g) => g && g.classList.contains('xmc-ghost'));
+    if (!gs.length) return;
+    const was = colsEl.offsetHeight;
+    for (const g of gs) g.remove();
+    if (colsEl.offsetHeight < was) colsEl.style.minHeight = was + 'px';
+  }
   function syncGhosts(on) {
     if (!on) { clearGhosts(); return; }
     for (const c of columns) { const g = c.lastElementChild; if (!(g && g.classList.contains('xmc-ghost'))) c.append(ghostCard()); }
@@ -1973,11 +2017,11 @@
     densityBtn.title = 'Post size: ' + DENSITY_LABEL[lay.density].toLowerCase() + ' \u2014 click to change';
     const real = view.cards.map((t) => (t.el ? t.el.offsetHeight : 0));
     columns = Array.from({ length: n }, () => h('div', { className: 'xmc-col' }));
+    colsEl.style.minHeight = ''; colsH = 0; // (the floor clearGhosts keeps: laid out afresh, no longer needed)
     colsEl.classList.toggle('auto', !lay.cols); // automatic: columns keep about one width, the window shows more or fewer
-    root.style.setProperty('--xmc-colw', (where() === 'people' ? PEOPLE_COL : XMCLogic.minColFor(settings, lay.density)) + 'px');
+    root.style.setProperty('--xmc-colw', (pinsOn() ? PIN_COL : where() === 'people' ? PEOPLE_COL : XMCLogic.minColFor(settings, lay.density)) + 'px');
     colsEl.replaceChildren(...columns);
     if (!profileEl.hidden) columns[0].prepend(profileEl); // a profile's header is the first card of the first column; the posts flow round it
-    if (galleryOn()) { gal.els = view.cards.map((t) => t.el).filter(Boolean); gal.ratios = view.cards.filter((t) => t.el).map(galRatio); galLayout(true); return; } // (the gallery's tiles are the posts' els: laid in rows, not columns)
     placeBatch(view.cards.map((t, i) => ({ t, est: real[i] || undefined })));
   }
   function resetView(feed) {
@@ -1994,7 +2038,6 @@
     recycled = 0;
     view.memoTop = 0;
     scroller.scrollTop = 0;
-    galReset();
     relayout();
     if (feed) enterCols();
   }
@@ -2027,7 +2070,7 @@
   const RECYCLE_AFTER = 150; // only once this many posts are on the page
   const RECYCLE_LIVE = 300; // more than this many drawn in full: far-off ones are emptied even while the columns are moving
   function recycleCards(restoreOnly) {
-    if (galleryOn() || root.hidden || (!recycled && (restoreOnly || view.cards.length < RECYCLE_AFTER))) return;
+    if (pinsOn() || root.hidden || (!recycled && (restoreOnly || view.cards.length < RECYCLE_AFTER))) return;
     const vh = scroller.clientHeight, top = scroller.scrollTop, bottom = top + vh;
     const base = scroller.getBoundingClientRect().top - top;
     const t0 = performance.now();
@@ -2054,6 +2097,7 @@
   function restoreCard(t, el) {
     const fresh = renderCard(t);
     el.replaceChildren(...fresh.childNodes);
+    el.classList.toggle('xmc-hrow', fresh.classList.contains('xmc-hrow')); // (where its row is: as it is built now)
     el.style.height = ''; el.style.boxSizing = '';
     delete el.dataset.recycled;
     updateActions(t, el);
@@ -2114,16 +2158,23 @@
       return;
     }
     const rs = renderSig();
+    const lookOnly = view.renderSig !== rs && view.feedKey === f.key && view.version === f.version && view.sig === filterSig() && scroller.scrollTop > 0; // (Pins pressed, or a setting of how posts look: the same posts)
+    const keep = lookOnly ? firstCardInView() : null; // (before the cards are thrown away)
     if (view.renderSig !== rs) for (const feed of state.feeds.values()) for (const t of feed.items) if (t.el && t.elSig !== rs) t.el = null; // rebuild the cards themselves
-    if (view.feedKey !== f.key || view.version !== f.version || view.sig !== filterSig() || view.renderSig !== rs) { const newFeed = view.feedKey !== f.key; resetView(f); if (newFeed) applyBar(); } // (the Show list and the rest of the bar match this feed from its first card, not from the next slow pass)
+    if (view.feedKey !== f.key || view.version !== f.version || view.sig !== filterSig() || view.renderSig !== rs) {
+      const newFeed = view.feedKey !== f.key;
+      resetView(f); if (newFeed) applyBar();
+      view.seek = keep ? keep.id : null; // drawn as far as the post you were looking at, and that post put back at the top
+    } // (the Show list and the rest of the bar match this feed from its first card, not from the next slow pass)
     if (!columns.length) relayout();
     // Draw while ANY column has room: its end is within about three screens below where you are. If there is blank
     // space on screen right now, catch up faster (up to four batches in one go).
     const c = passCtx();
-    for (let batch = 0; batch < 4 && view.upto < f.items.length; batch++) {
+    const seeking = () => !!view.seek && !view.drawnIds.has(view.seek);
+    for (let batch = 0; (batch < 4 || (seeking() && batch < 60)) && view.upto < f.items.length; batch++) {
       const bottom = contentBottom(), seen = scroller.scrollTop + scroller.clientHeight;
-      if (view.cards.length >= 8 && bottom >= seen + scroller.clientHeight * 2) break; // every column has two screens to go
-      if (batch > 0 && bottom >= seen) break; // only the first batch of a tick unless there is blank space on screen
+      if (!seeking() && view.cards.length >= 8 && bottom >= seen + scroller.clientHeight * 2) break; // every column has two screens to go
+      if (!seeking() && batch > 0 && bottom >= seen) break; // only the first batch of a tick unless there is blank space on screen
       const fresh = [];
       let scanned = 0;
       const readMode = seenApplies() && !state.showSeen ? settings.seen : 'off';
@@ -2137,7 +2188,6 @@
         const root = plan && plan.rootOf.get(t.id);
         if (root && showing(root)) continue; // a reply to themselves: it is shown under the first post of the thread
         if (!XMCLogic.passes(t, c)) continue;
-        if (galleryOn() && !t.media.length) continue; // (a tile is a picture or a video)
         const read = readMode !== 'off' && seenBefore.has(t.id);
         if (read && readMode === 'hide') {
           view.hiddenSeen++;
@@ -2155,17 +2205,19 @@
         if (t.el && (t.el.dataset.thr || '') !== thr) t.el = null; // its thread changed: build the card again
         fresh.push({ t, read }); view.cards.push(t); view.drawnIds.add(t.id);
       }
-      if (galleryOn()) galleryAdd(fresh.map((x) => x.t));
-      else {
-        placeBatch(fresh);
-        for (const { t, read } of fresh) {
-          t.el.classList.toggle('xmc-read', read);
-          if (t.repostedBy) { const ctx = t.el.querySelector(':scope > .xmc-ctx span'); if (ctx) ctx.textContent = ctxText(t); } // a card kept from before may say something else now
-          if (trackSeen()) readObserver.observe(t.el);
-          feedXlate.watch(t);
-        }
+      placeBatch(fresh);
+      for (const { t, read } of fresh) {
+        t.el.classList.toggle('xmc-read', read);
+        if (t.repostedBy) { const ctx = t.el.querySelector(':scope > .xmc-ctx span'); if (ctx) ctx.textContent = ctxText(t); } // a card kept from before may say something else now
+        if (trackSeen()) readObserver.observe(t.el);
+        feedXlate.watch(t);
       }
       if (!fresh.length) break;
+    }
+    if (view.seek) { // back to the post you were looking at before the look changed
+      const t = view.cards.find((x) => x.id === view.seek);
+      view.seek = null;
+      if (t && t.el && t.el.isConnected) holdPlace(t.el, 12);
     }
     updateSeenUi(f);
     updateRefreshBtn(f);
@@ -2179,7 +2231,7 @@
     // between one answer from X and the next request the spinner stays while the end of what is drawn is on or near the screen: with few posts matching the view (NSFW only) that gap came round with every page and the spinner and the grey cards blinked
     const waiting = asking || (!f.exhausted && !view.caughtUp && !held && Date.now() - (state.loaderAt || 0) < 3000 && contentBottom() < scroller.scrollTop + scroller.clientHeight + innerHeight);
     loaderEl.hidden = !waiting;
-    syncGhosts(waiting && !galleryOn() && shortestBottom() < scroller.scrollTop + scroller.clientHeight + innerHeight);
+    syncGhosts(waiting && shortestBottom() < scroller.scrollTop + scroller.clientHeight + innerHeight);
     loaderEl.classList.toggle('xmc-sticky', waiting && contentBottom() < scroller.scrollTop + scroller.clientHeight); // blank space on screen: keep the spinner in view
     const fl = state.fail && Date.now() - state.fail.at < 90000 ? state.fail : null;
     const narrowed = !!settings.filter && settings.filter !== 'all' && view.cards.length < f.items.length; // (a view that shows some of what has loaded: say how many)
@@ -2194,86 +2246,25 @@
     findSync(f);
     gallerySync();
   }
-  // ---- The gallery: a profile's Media tab as rows of equal height ----
-  // A tile for each post with a picture or video (its first one; "+N" when there are more), the rows filled edge to edge (each picture keeps its shape: the row's
-  // height is what makes the widths fit), a press opens the post as a card's does, and pointing at one offers Reels from there. The tiles are the posts' `el`, so the
-  // ring, the keys, the panel following along and Reels starting from the first in view work as they do on cards. Changing between this and columns changes `renderSig`:
-  // every post is drawn again.
-  const gal = { els: [], ratios: [], laid: 0, rows: [], open: null, width: 0 };
-  const galGap = 3;
-  const galleryPage = () => XMCLogic.isMediaTab(feedRoute().split('?')[0]);
-  const savedPage = () => onBookmarksPage() || XMCLogic.isLikesPage(location.pathname); // (Bookmarks and your Likes: a gallery choice of their own)
-  const galleryOn = () => (savedPage() ? !!settings.savedGallery : !!settings.mediaGallery && galleryPage());
-  const galBottom = () => galEl.getBoundingClientRect().bottom - (scroller.getBoundingClientRect().top - scroller.scrollTop);
-  const contentBottom = () => (galleryOn() ? galBottom() : shortestBottom());
-  function setGallery(on) { settings[savedPage() ? 'savedGallery' : 'mediaGallery'] = !!on; save(); guard('render', renderFeed); }
-  function galReset() { gal.els = []; gal.ratios = []; gal.laid = 0; gal.rows = []; gal.open = null; galEl.replaceChildren(); }
-  function galTile(t) {
-    const m = t.media[0], video = m.type !== 'photo';
-    const img = fadeIn(h('img', { src: photoUrl(m.thumb, 'medium'), alt: m.alt || '', loading: 'lazy', decoding: 'async' }));
-    const open = h('button', { className: 'xmc-tile-open', type: 'button', 'aria-label': 'Open the post by ' + t.author.name + (video ? ' (video)' : ''), onclick: () => navigate(t.url, t) }, img);
-    const tile = h('div', { className: 'xmc-tile' + (t.sensitive && settings.nsfw === 'blur' ? ' sensitive' : '') }, open);
-    if (video) tile.append(h('span', { className: 'xmc-tile-play', 'aria-hidden': 'true' }, icon('play')));
-    if (t.media.length > 1) tile.append(h('span', { className: 'xmc-tile-more', textContent: '+' + (t.media.length - 1) }));
-    if (settings.openIn === 'view' && settings.reelsProfiles) tile.append(h('button', { className: 'xmc-tile-reels', type: 'button', onclick: () => enterReels(t) }, icon('play'), 'Reels from here'));
-    tweetOf.set(tile, t);
-    return tile;
-  }
-  const galRatio = (t) => { const m = t.media[0]; return Math.max(0.5, Math.min(2.4, (m && m.w && m.h ? m.w / m.h : 4 / 3))); };
-  function galleryAdd(posts) {
-    for (const t of posts) {
-      if (!t.el) { t.el = galTile(t); t.elSig = renderSig(); }
-      gal.els.push(t.el); gal.ratios.push(galRatio(t));
-    }
-    galLayout();
-  }
-  // Rows of whole tiles until their widths at the target height fill the line, then the height is what makes them fit exactly; the line still being filled keeps the
-  // target height and is laid again when more arrive. A change of width lays everything again.
-  function galLayout(full) {
-    const W = galEl.clientWidth - galGap * 2;
-    if (W <= 0) return;
-    if (full || W !== gal.width) { gal.width = W; gal.laid = 0; for (const r of gal.rows) r.remove(); gal.rows = []; gal.open = null; }
-    else if (gal.open) { gal.open.remove(); gal.rows.pop(); gal.open = null; }
-    const H = Math.max(140, Math.min(300, Math.round(W / 6)));
-    let i = gal.laid;
-    while (i < gal.els.length) {
-      let j = i, sum = 0;
-      while (j < gal.els.length) { sum += gal.ratios[j]; j++; if (sum * H + galGap * (j - i - 1) >= W) break; }
-      const n = j - i, full = sum * H + galGap * (n - 1) >= W, rowH = full ? Math.round((W - galGap * (n - 1)) / sum) : H;
-      const row = h('div', { className: 'xmc-gal-row' }, ...gal.els.slice(i, j));
-      row.style.height = rowH + 'px';
-      for (let k = i; k < j; k++) { const st = gal.els[k].style; if (full) { st.flex = gal.ratios[k] + ' 1 0'; st.width = ''; } else { st.flex = 'none'; st.width = Math.round(gal.ratios[k] * rowH) + 'px'; } }
-      galEl.append(row); gal.rows.push(row);
-      if (full) gal.laid = j; else gal.open = row;
-      i = j;
-    }
-  }
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (galleryOn() && galEl.clientWidth - galGap * 2 !== gal.width) galLayout(true); }).observe(galEl);
-  // The tile above, below, left or right of the ringed one (a row at a time: left and right go on to the next row)
-  function moveTile(cur, dir) {
-    const el = cur.el, row = el.parentElement, ri = gal.rows.indexOf(row);
-    if (ri < 0) return;
-    let next = null;
-    if (dir === 'left' || dir === 'right') {
-      state.goal = null;
-      const sib = [...row.children], k = sib.indexOf(el) + (dir === 'right' ? 1 : -1);
-      next = sib[k] || (dir === 'right' ? (gal.rows[ri + 1] || {}).firstElementChild : (gal.rows[ri - 1] || {}).lastElementChild);
-    } else {
-      const to = gal.rows[ri + (dir === 'down' ? 1 : -1)], r = el.getBoundingClientRect();
-      const cx = state.goal && state.goal.t === cur ? state.goal.x : r.left + r.width / 2; // (the place along the row is kept through a run of presses up and down, as the height is in the columns)
-      const mid = (x) => { const b = x.getBoundingClientRect(); return b.left + b.width / 2; };
-      if (to) { next = [...to.children].sort((a, b) => Math.abs(cx - mid(a)) - Math.abs(cx - mid(b)))[0]; if (next) state.goal = { x: cx, t: tweetOf.get(next) }; }
-    }
-    if (next) mark(tweetOf.get(next), true);
-  }
-  // each tick (end of renderFeed): the switch is in the bar on a Media tab, and the column count means nothing while the gallery is up
+  // ---- Pins ----
+  // Columns or Pins (as Pinterest: narrow columns of tiles, the picture first, a few words and the name under it, like and save when you point). One
+  // button in the bar switches, on the pages where pictures are the point: Home, Bookmarks and Likes (and folders), and a profile's Media tab; each
+  // remembers its own choice. (Gallery, rows of pictures, was a third choice until 0.60: Pins does what it did and shows posts of words too.)
+  const mediaPage = () => XMCLogic.isMediaTab(feedRoute().split('?')[0]);
+  const savedPage = () => onBookmarksPage() || XMCLogic.isLikesPage(location.pathname);
+  // Home by the feed under the columns, not the address: a post opened on X's side changes the address, and must not change the view
+  const pinsKey = () => (savedPage() ? 'savedPins' : mediaPage() ? 'mediaPins' : feedKind() === 'home' ? 'homePins' : '');
+  const pinsOn = () => { const k = pinsKey(); return !!k && !!settings[k]; };
+  const contentBottom = () => shortestBottom();
+  const PIN_COL = 236;
+  function togglePins() { const k = pinsKey(); if (!k) return; settings[k] = !settings[k]; save(); guard('render', renderFeed); }
+  // each tick (end of renderFeed): the button is in the bar on those pages, and the column count is not offered in Pins
   function gallerySync() {
-    const page = galleryPage() || savedPage(), on = galleryOn();
-    galSwitch.hidden = !page;
-    for (const b of galSwitch.children) { const picked = (b.dataset.mode === 'gallery') === on; b.classList.toggle('on', picked); b.setAttribute('aria-pressed', String(picked)); }
-    colBtn.hidden = on;
-    galEl.hidden = !on;
-    root.classList.toggle('xmc-galmode', on);
+    const k = pinsKey(), pins = pinsOn();
+    pinsBtn.hidden = !k;
+    if (pinsBtn.classList.contains('on') !== pins) { pinsBtn.classList.toggle('on', pins); pinsBtn.setAttribute('aria-pressed', String(pins)); }
+    colBtn.hidden = pins;
+    root.classList.toggle('xmc-pinmode', pins);
   }
 
   // ---- Search and narrowing on Likes and Bookmarks ----
@@ -3439,7 +3430,8 @@
     if (open) { open.remove(); updateActions(t); return; }
     const label = h('span', { textContent: repliesWaiting || state.peek ? ' Waiting for the comments above…' : ' Loading comments…' });
     const panel = h('div', { className: 'xmc-replies' }, h('div', { className: 'xmc-rhead' }, spinner(), label));
-    card.querySelector('.xmc-actions').after(panel);
+    const row = card.querySelector(':scope > .xmc-actions');
+    if (row) row.after(panel); else card.append(panel); // (the row in the header line: below everything)
     updateActions(t);
     const res = await loadReplies(t, { wanted: () => panel.isConnected, onStart: () => { label.textContent = ' Loading comments…'; } });
     if (!panel.isConnected) return; // closed while loading
@@ -4154,6 +4146,8 @@
     pin.addEventListener('pointerleave', stop);
     pin._stopPreview = stop;
   }
+  // a post in Pins: the tile of More to explore, opening as a card does (in the panel, or on X, as set)
+  function pinTile(t) { const pin = renderPin(t, null, (x) => navigate(x.url, x), true); pin.classList.add('xmc-ptile'); return pin; }
   function renderPin(t, cur, onOpen, acts) { // acts: Like and Bookmark on the tile when you point at it (More to explore)
     const m = pinPic(t), words = pinWords(t);
     const open = h('button', { type: 'button', className: 'xmc-pin-open', 'aria-label': 'Open the post by ' + ((t.author && t.author.name) || '') });
@@ -4252,10 +4246,13 @@
       if (n - k < 2) k = n; // (narrow: the post across the top, the tiles under it)
       const span = k * colW + (k - 1) * PIN_GAP;
       const pw = span - CLOSE_GUTTER;
-      panel.style.left = (sec.offsetLeft + CLOSE_GUTTER) + 'px';
-      panel.style.top = sec.offsetTop + 'px';
-      panel.style.width = pw + 'px';
-      const ph = panel.offsetHeight;
+      // (Fit to screen zooms the panel, and a zoomed box's own left, top and width are zoomed too: given here divided by the zoom, so it takes exactly its
+      // span; its height read as it is drawn. Without it the panel came out half as wide again as its room, over the tiles beside it.)
+      const z = fitScale();
+      panel.style.left = ((sec.offsetLeft + CLOSE_GUTTER) / z) + 'px';
+      panel.style.top = (sec.offsetTop / z) + 'px';
+      panel.style.width = (pw / z) + 'px';
+      const ph = Math.ceil(panel.getBoundingClientRect().height);
       const sig = n + '|' + k + '|' + ph;
       if (sig === g.sig) { if (after) after(); return; }
       g.sig = sig;
@@ -5449,7 +5446,7 @@
     previewTimer = setTimeout(() => {
       if (!v.isConnected || !v.parentElement.matches(':hover') || !v.paused || v.ended || Date.now() - lastScrollAt < 400) return;
       wakeVideo(v);
-      v.muted = true; v.dataset.preview = '1'; v.controls = false; // (no controls while it only previews: nothing native is left to read a press as "pause")
+      v.muted = true; v.dataset.preview = '1'; v.controls = true; // (the player's own controls stay: mute, volume and the time bar are always there; a press on them is theirs, see the click below)
       trace('video', 'preview ' + (v.currentSrc || '').slice(-24));
       v.play().catch(() => { delete v.dataset.preview; v.controls = true; });
     }, 350);
@@ -5493,7 +5490,12 @@
     const still = idleVideoOf(e.target);
     if (still) { e.preventDefault(); e.stopPropagation(); wakeVideo(still); if (still.dataset.gif) return; still.controls = true; still.play().catch(() => {}); return; } // (as a press on the player: it plays, with the sound as you last left it)
     const v = e.target.closest && e.target.closest('video');
-    if (v && v.dataset.preview === '1') { e.preventDefault(); e.stopPropagation(); takeOver(v); } // sound on, carrying on
+    if (v && v.dataset.preview === '1') {
+      // a press on the player's control strip (play, the time bar, mute, volume, full screen: its bottom 48px) does what that control does;
+      // the preview simply becomes the video playing. Anywhere else on the picture: you want to watch it, so the sound comes on.
+      if (e.clientY > v.getBoundingClientRect().bottom - 48) { delete v.dataset.preview; return; }
+      e.preventDefault(); e.stopPropagation(); takeOver(v);
+    }
   }, true);
   colsEl.addEventListener('keydown', (e) => { // (the still picture is a button: Enter or Space plays the video, as on the player)
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList || !e.target.classList.contains('xmc-vstill')) return;
@@ -5513,7 +5515,7 @@
   });
   colsEl.addEventListener('pointerout', (e) => { if (e.target.closest && e.target.closest('.xmc-translate')) clearTimeout(xlatePoint); });
   colsEl.addEventListener('pointerover', (e) => {
-    const card = e.target.closest && e.target.closest('.xmc-card');
+    const card = e.target.closest && e.target.closest('.xmc-card, .xmc-ptile'); // (a tile in Pins as well)
     if (!card) return;
     clearTimeout(hoverTimer);
     const onButton = !!e.target.closest('[data-act="reply"]');
@@ -5525,7 +5527,7 @@
       loadReplies(t, { background: true, wanted: () => !postView }).finally(() => prefetching.delete(t.id)); // never ahead of a post you have opened
     }, onButton ? 250 : 400);
   });
-  colsEl.addEventListener('pointerout', (e) => { const to = e.relatedTarget; if (!to || !(to.closest && to.closest('.xmc-card'))) clearTimeout(hoverTimer); });
+  colsEl.addEventListener('pointerout', (e) => { const to = e.relatedTarget; if (!to || !(to.closest && to.closest('.xmc-card, .xmc-ptile'))) clearTimeout(hoverTimer); });
   // only one (non-autoplaying) video plays at a time, and it is watched while it plays so it stops when scrolled away
   colsEl.addEventListener('play', (e) => {
     if (e.target.tagName !== 'VIDEO' || e.target.dataset.gif) return;
@@ -5792,7 +5794,10 @@
       clone.removeAttribute('data-xmc-bar');
       clone.setAttribute('inert', ''); clone.setAttribute('aria-hidden', 'true');
       clone.style.setProperty('pointer-events', 'none', 'important');
-      document.body.append(clone);
+      // beside the real one, in the same boxes: X's new site styles its menu through the boxes around it (a wide window's menu with names is a
+      // style of the page frame), and a copy at the end of the page was drawn as X's narrow menu, icons only and a round Post button (seen on real
+      // X, 2026-12-16: "freeze-mismatch", the copy's Post button 520 px higher than the real one's)
+      if (el.parentNode) el.after(clone); else document.body.append(clone);
       clone.scrollTop = el.scrollTop;
       el.style.setProperty('visibility', 'hidden', 'important');
       parts.push({ clone, el });
@@ -6654,6 +6659,7 @@
     if (tickN % 10 === 0) guard('off reason', () => { const w = whyOff(); if (w !== lastWhy) { lastWhy = w; if (w) trace('off', w.slice(0, 200)); } });
     guard('watch bars', watchBars);
     guard('watch nav', watchNav);
+    if (sideFreeze) for (const { clone } of sideFreeze.parts) if (!clone.isConnected) { document.body.append(clone); trace('freeze', 'X rebuilt the box the copy was in: copy kept at the page\u2019s end'); } // (never nothing where the menu was)
     if (sideFreeze && (Date.now() > sideFreeze.hardStop || (!state.peek && !state.posting && !onPostPage() && !isModalRoute() && Date.now() - (state.lastPeekEnd || 0) > 700))) thawSidebar();
     if (tickN % 20 === 0) { guard('site', () => XMCSite.refresh()); guard('sidebar items', scanNavItems); }
     if (tickN % 4 === 0) { guard('logo toggle', syncLogoToggle); guard('menu names', markNavLabels); }

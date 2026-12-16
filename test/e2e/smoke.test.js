@@ -1611,7 +1611,7 @@ browserTest('a single picture is trimmed to a sensible shape unless you ask for 
   const full = await e.open('/home/', { settings: { v: 8, tallPhotos: 'full' } });
   await checked(full, async () => {
     await e.ready(full.page);
-    assert.equal(await full.page.evaluate(() => !!document.querySelector('.xmc-media.xmc-cap')), false);
+    assert.equal(await full.page.evaluate(() => !!document.querySelector('.xmc-media.xmc-cap:not(:has(video))')), false); // (a video keeps its 4:5 limit: in full it is in the open post)
   });
 });
 
@@ -2120,7 +2120,7 @@ browserTest('clicking a post opens it in a panel over the columns: pictures, wor
 }, 90000);
 
 browserTest('pointing at a picture shows like, repost, save and download on it; they work', async (e) => {
-  const h = await e.open('/home/');
+  const h = await e.open('/home/', { settings: { v: 13, actionsRow: 'always' } }); // (with the row shown when you point at the post, the picture's own buttons stand aside for it)
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -3502,6 +3502,42 @@ browserTest('folded to icons, the icons stay where they are and in view when X\'
   });
 }, 90000);
 
+browserTest('the Twitter look puts the bird in place of X\u2019s logo on its new site too, where the logo is a plain link to Home above the menu (no heading, and its label is the fold button\u2019s while the columns are up)', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, branding: 'twitter' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-bird]').length === 1, null, { timeout: 8000 }).catch(async () => assert.fail('no bird at first: ' + await page.evaluate(() => document.querySelectorAll('[data-xmc-bird]').length + ' ' + document.documentElement.className)));
+    assert.match(await page.title(), /Twitter$/);
+    await page.evaluate(() => { // as the new site has it
+      const h1 = document.querySelector(':is(header[role=banner], [data-xmc-bar=nav]) h1'), a = h1.querySelector('a');
+      a.querySelectorAll('[data-xmc-bird]').forEach((b) => b.remove()); a.querySelectorAll('svg > *').forEach((k) => { k.style.display = ''; });
+      a.removeAttribute('aria-label'); const nav = h1.closest('nav') || h1; h1.remove(); nav.before(a); // (in a plain box above the menu, outside its <nav>)
+    });
+    await page.waitForFunction(() => document.querySelectorAll('[data-xmc-bird]').length === 1, null, { timeout: 12000 }).catch(async () => assert.fail('no bird after: ' + await page.evaluate(() => JSON.stringify([...document.querySelectorAll('[data-xmc-bird]')].map((b) => b.closest('a') && b.closest('a').outerHTML.slice(0, 200))))));
+  });
+});
+
+browserTest('the still copy of the menu stands beside the real one, so a menu X styles through the page around it (its new site: names and a wide Post button only inside its page frame) keeps its look during a visit (seen on real X: the copy showed as icons and a round Post button)', async (e) => {
+  const h = await e.open('/home/', { width: 1500, height: 850 });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForSelector('header[role="banner"][data-xmc-style]');
+    // as X's new site does it: the Post button is wide only inside the page frame around the menu
+    await page.evaluate(() => { const hd = document.querySelector('header[role="banner"]'); hd.parentElement.classList.add('xmc-test-frame'); const st = document.createElement('style'); st.textContent = ':is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { width: 50px !important; min-width: 0 !important; } .xmc-test-frame > * :is([data-testid="SideNav_NewTweet_Button"], [data-xmc-tid="SideNav_NewTweet_Button"]) { width: 200px !important; }'; document.head.append(st); });
+    await page.waitForTimeout(300);
+    const real = await page.evaluate(() => Math.round(document.querySelector('[data-testid="SideNav_NewTweet_Button"]').getBoundingClientRect().width));
+    assert.equal(real, 200, 'wide inside the frame');
+    await page.route('**/TweetDetail**', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue().catch(() => {}); });
+    await page.evaluate(() => window.__xmc.view.cards.find((x) => x.counts.reply > 0 && x.el && x.el.isConnected).el.querySelector(':scope > .xmc-text').click());
+    await page.waitForFunction(() => !!document.getElementById('xmc-navfreeze'), null, { timeout: 15000, polling: 'raf' });
+    const copy = await page.evaluate(() => { const c = document.getElementById('xmc-navfreeze'), b = c.querySelector('[data-xmc-tid="SideNav_NewTweet_Button"]'); return { w: Math.round(b.getBoundingClientRect().width), beside: c.parentElement === document.querySelector('header[role="banner"]').parentElement }; });
+    assert.deepEqual(copy, { w: 200, beside: true }, 'the copy looks as the menu does');
+    await page.waitForFunction(() => !document.getElementById('xmc-navfreeze'), null, { timeout: 25000 });
+  });
+}, 90000);
+
 browserTest('while X\'s hidden page is away on a post, the still copy that stands in for a folded menu is folded too (no names showing, no wider than the icons)', async (e) => {
   const h = await e.open('/home/', { width: 1500, height: 850, settings: { v: 9, commentsIn: 'card', hintSeen: true, leftPanel: 'rail' } });
   await checked(h, async () => {
@@ -4190,7 +4226,7 @@ browserTest('a Like whose button X no longer has fails soft: the heart goes back
 }, 90000);
 
 browserTest('a Like that X already shows as liked (the page and the extension had drifted apart) is not a missing button: nothing is counted against Like', async (e) => {
-  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 10, hintSeen: true } });
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, actionsRow: 'always' } }); // (each post's row showing: the test is about counting, not pointing)
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
@@ -4394,7 +4430,7 @@ browserTest('a video: pressing on its preview turns the sound on, and the speake
     await page.waitForTimeout(700);
     await vid.hover();
     await page.waitForFunction(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); return !v.paused && v.muted; }, null, { timeout: 8000 });
-    assert.equal(await page.evaluate(() => document.querySelector('.xmc-card video:not([data-gif])').controls), false, 'no native controls while it only previews');
+    assert.equal(await page.evaluate(() => document.querySelector('.xmc-card video:not([data-gif])').controls), true, 'the player\u2019s own controls (mute, volume, the time bar) are there while it previews too (seen on real X: a preview with no way to unmute)');
     await vid.click({ position: { x: 20, y: 60 } });
     await page.waitForFunction(() => document.querySelector('.xmc-card video:not([data-gif])').controls === true, null, { timeout: 3000 }); // and they are back after the press
     // the player's own controls may read that press as "pause": it is undone
@@ -4402,6 +4438,7 @@ browserTest('a video: pressing on its preview turns the sound on, and the speake
     assert.deepEqual(await page.evaluate(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); return { playing: !v.paused, muted: v.muted, from: v.currentTime }; }), { playing: true, muted: false, from: 7 }, 'pressing the preview turns the sound on and carries on from where it was (7 s), and keeps it playing');
     // the speaker button: off, then on
     const snd = () => page.evaluate(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); const b = v.closest('.xmc-media').querySelector('.xmc-snd'); return { muted: v.muted, on: b.classList.contains('on') }; });
+    await page.waitForFunction(() => { const v = document.querySelector('.xmc-card video:not([data-gif])'); return v.closest('.xmc-media').querySelector('.xmc-snd').classList.contains('on'); }, null, { timeout: 3000 }).catch(() => {});
     assert.deepEqual(await snd(), { muted: false, on: true });
     await page.evaluate(() => document.querySelector('.xmc-card video:not([data-gif])').closest('.xmc-media').querySelector('.xmc-snd').click());
     assert.deepEqual(await snd(), { muted: true, on: false });
@@ -5624,8 +5661,12 @@ browserTest('Vim keys: d then a (and a then d) come back to the same card, howev
       for (let r = 0; r < 3; r++) { await page.keyboard.press(out2); await page.keyboard.press(back2); assert.equal(await ringId(page), start, `${out2} then ${back2}: the same card`); }
     }
     // a press down starts the height again (the next row's card, not the old height)
-    await page.keyboard.press(out); await page.keyboard.press('s'); await page.keyboard.press(back);
-    assert.notEqual(await ringId(page), start, 'after a press down the height is the new one');
+    // (it lands on the card across from the new one, not on the card that was at the old height; that may be the first card again
+    // when it is tall enough to be the one across from both)
+    const box = () => page.evaluate(() => { const r = document.querySelector('.xmc-card.xmc-kcard').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    await page.keyboard.press(out); const old = await box(); await page.keyboard.press('s'); const now = await box(); await page.keyboard.press(back); const got = await box();
+    assert.ok(now.top > old.top, 'the press down moved down');
+    assert.ok(got.top <= now.top + 2 && got.bottom >= now.top - 2, 'after a press down the height is the new one: ' + JSON.stringify({ old, now, got }));
   });
 }, 90000);
 
@@ -6104,90 +6145,6 @@ browserTest('u opens the post this one quotes, from the open post or the ringed 
 // ---- the gallery on a Media tab (0.45.0) ----
 const galRows = (page) => page.evaluate(() => [...document.querySelectorAll('.xmc-gal-row')].map((r) => { const rr = r.getBoundingClientRect(); const tiles = [...r.children].map((t) => t.getBoundingClientRect()); return { w: rr.width, h: rr.height, sum: tiles.reduce((a, t) => a + t.width, 0) + 3 * (tiles.length - 1), hs: tiles.map((t) => Math.round(t.height)), n: tiles.length }; }));
 
-browserTest('Media tab gallery: the switch is on a Media tab only; rows are filled edge to edge at one height; a press opens the post; pointing offers Reels from there; more load as you scroll; Columns brings the cards back', async (e) => {
-  const other = await e.open('/user7/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true, cols: 3, mediaGallery: false } });
-  await checked(other, async () => {
-    await e.ready(other.page);
-    await other.page.waitForTimeout(800);
-    assert.equal(await other.page.locator('.xmc-galswitch:not([hidden])').count(), 0, 'not on a profile’s posts');
-  });
-  const h = await e.open('/user/media/', { width: 1700, height: 900, settings: { v: 12, hintSeen: true, cols: 3, mediaGallery: false } });
-  await checked(h, async () => {
-    const { page } = h;
-    await e.ready(page);
-    await page.waitForSelector('.xmc-galswitch:not([hidden])', { timeout: 8000 });
-    assert.equal(await page.locator('.xmc-gallery:not([hidden])').count(), 0, 'columns until it is asked for');
-    await page.locator('.xmc-galswitch button', { hasText: 'Gallery' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-tile').length >= 8, null, { timeout: 8000 });
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.xmc-cols')).display), 'none');
-    assert.equal(await page.evaluate(() => window.__xmc.settings.mediaGallery), true);
-    assert.equal(await page.locator('.xmc-colbtn:not([hidden])').count(), 0, 'no column count in a gallery');
-    // the posts are those with a picture or a video, one tile each
-    assert.equal(await page.evaluate(() => window.__xmc.view.cards.every((t) => t.media.length > 0) && window.__xmc.view.cards.length === document.querySelectorAll('.xmc-tile').length), true);
-    // rows: all but the last are filled to the edge, and every tile in a row is as high as the row
-    const rows = await galRows(page);
-    assert.ok(rows.length >= 2);
-    for (const r of rows.slice(0, -1)) { assert.ok(Math.abs(r.sum - r.w) <= 3, 'a full row: ' + r.sum + ' of ' + r.w); assert.ok(r.hs.every((x) => Math.abs(x - r.h) <= 1), 'one height'); }
-    assert.ok(rows.every((r) => r.h >= 100 && r.h <= 320), 'a sensible height');
-    // a press opens that post
-    await page.locator('.xmc-tile').nth(2).locator('.xmc-tile-open').click();
-    await page.waitForSelector('.xmc-view', { timeout: 8000 });
-    assert.equal(await openPostId(page), String(await page.evaluate(() => window.__xmc.view.cards[2].id)), 'the post of that tile');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('.xmc-view:not(.xmc-out)'));
-    // pointing offers Reels from there
-    await page.locator('.xmc-tile').nth(1).hover();
-    await page.locator('.xmc-tile').nth(1).locator('.xmc-tile-reels').click();
-    await page.waitForSelector('#xmc-root.xmc-reels .xmc-view', { timeout: 8000 });
-    assert.equal(await openPostId(page), String(await page.evaluate(() => window.__xmc.view.cards[1].id)), 'Reels at that tile');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.getElementById('xmc-root').classList.contains('xmc-reels') && !document.querySelector('.xmc-view:not(.xmc-out)'), null, { timeout: 5000 });
-    // more load as it is scrolled to the end
-    const n0 = await page.evaluate(() => document.querySelectorAll('.xmc-tile').length);
-    await page.evaluate(() => { const s = document.querySelector('.xmc-scroller'); s.scrollTop = s.scrollHeight; });
-    await page.waitForFunction((n) => document.querySelectorAll('.xmc-tile').length > n, n0, { timeout: 20000 });
-    // a narrower window lays the rows again
-    await page.evaluate(() => { document.querySelector('.xmc-scroller').scrollTop = 0; });
-    await page.setViewportSize({ width: 1100, height: 900 });
-    await page.waitForFunction(() => { const r = document.querySelector('.xmc-gal-row'); return r && r.getBoundingClientRect().width < 1100; }, null, { timeout: 5000 });
-    const narrow = await galRows(page);
-    for (const r of narrow.slice(0, -1)) assert.ok(Math.abs(r.sum - r.w) <= 3, 'a full row after the resize: ' + r.sum + ' of ' + r.w);
-    // back to columns: the cards, and the column count
-    await page.locator('.xmc-galswitch button', { hasText: 'Columns' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-card').length >= 4 && document.querySelector('.xmc-gallery').hidden, null, { timeout: 8000 });
-    assert.equal(await page.locator('.xmc-colbtn:not([hidden])').count(), 1);
-    assert.equal(await page.evaluate(() => window.__xmc.settings.mediaGallery), false);
-  });
-}, 120000);
-
-browserTest('Media tab gallery with the Vim keys: the ring is on a tile, h and l go along the row and on to the next, s and w up and down the rows, o opens it, and the setting starts it as a gallery', async (e) => {
-  const h = await e.open('/user/media/', { width: 1700, height: 900, settings: vimSettings({ mediaGallery: true }) });
-  await checked(h, async () => {
-    const { page } = h;
-    await e.ready(page);
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-tile').length >= 8, null, { timeout: 8000 });
-    const ring = () => page.evaluate(() => { const t = [...document.querySelectorAll('.xmc-tile')]; const i = t.findIndex((x) => x.classList.contains('xmc-kcard')); const rows = [...document.querySelectorAll('.xmc-gal-row')]; return { i, row: i < 0 ? -1 : rows.indexOf(t[i].parentElement), n: document.querySelectorAll('.xmc-tile.xmc-kcard').length }; });
-    await page.keyboard.press('s');
-    let r = await ring();
-    assert.equal(r.n, 1, 'the first press shows where it is');
-    const i0 = r.i, row0 = r.row;
-    await page.keyboard.press('l');
-    assert.equal((await ring()).i, i0 + 1, 'l: the next tile');
-    await page.keyboard.press('h');
-    assert.equal((await ring()).i, i0, 'h: back');
-    await page.keyboard.press('s');
-    r = await ring();
-    assert.equal(r.row, row0 + 1, 's: the row below');
-    await page.keyboard.press('w');
-    assert.equal((await ring()).row, row0, 'w: and back up');
-    const want = await page.evaluate(() => { const t = [...document.querySelectorAll('.xmc-tile')]; return String(window.__xmc.view.cards.find((c) => c.el === t.find((x) => x.classList.contains('xmc-kcard'))).id); });
-    await page.keyboard.press('o');
-    await page.waitForSelector('.xmc-view', { timeout: 8000 });
-    assert.equal(await openPostId(page), want, 'o opens the ringed tile’s post');
-  });
-}, 90000);
-
-// ---- where the ring is (0.46.0): it is let go when scrolled mostly away, and starts again under the pointer, else at the middle ----
 browserTest('the ring is let go when it is scrolled mostly out of view, and the next card key starts where you are looking: the card under the pointer, else the one nearest the middle (and does not scroll back)', async (e) => {
   const h = await e.open('/home/', { width: 1700, height: 900, settings: vimSettings() });
   await checked(h, async () => {
@@ -7120,6 +7077,172 @@ browserTest('when X folds its menu to icons, the Columns button turns round at o
   });
 }, 60000);
 
+browserTest('the like, repost and save buttons show in the name line when you point at a post: the card is shorter, nothing moves, they work, the keyboard and open comments show them, and Always puts them back below', async (e) => {
+  const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, commentsIn: 'card' } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    const id = await page.evaluate(() => window.__xmc.view.cards.find((t) => t.el && !t.media.length && !t.quoted && !t.card && !t.state.liked).id);
+    const card = page.locator('.xmc-card').filter({ has: page.locator('a.xmc-time[href$="/' + id + '"]') }).first();
+    const row = card.locator(':scope > .xmc-head > .xmc-actions');
+    assert.equal(await row.count(), 1, 'the row is in the name line');
+    assert.equal(await card.locator(':scope > .xmc-actions').count(), 0, 'not below');
+    await page.mouse.move(5, 890);
+    await page.waitForTimeout(200);
+    const op = () => row.evaluate((r) => Number(getComputedStyle(r).opacity));
+    assert.equal(await op(), 0, 'hidden until you point');
+    const before = await card.boundingBox();
+    await card.hover({ position: { x: 40, y: 60 } });
+    await page.waitForTimeout(250);
+    assert.equal(await op(), 1, 'shown when you point');
+    const after = await card.boundingBox();
+    assert.deepEqual([after.y, after.height], [before.y, before.height], 'nothing moved');
+    await row.locator('[data-act="like"]').click();
+    await page.waitForFunction((i) => window.__xmc.view.cards.find((t) => t.id === i).state.liked, id, { timeout: 8000 });
+    // the keyboard's selection shows them too
+    await page.mouse.move(5, 890);
+    await page.evaluate((i) => { const t = window.__xmc.view.cards.find((x) => x.id === i); t.el.classList.add('xmc-kcard'); }, id);
+    await page.waitForTimeout(200);
+    assert.equal(await op(), 1, 'shown on the selected post');
+    await page.evaluate((i) => window.__xmc.view.cards.find((x) => x.id === i).el.classList.remove('xmc-kcard'), id);
+    // the comments open below the post, and keep the row showing
+    await card.hover({ position: { x: 40, y: 60 } });
+    await row.locator('[data-act="reply"]').click();
+    await page.waitForSelector('.xmc-card > .xmc-replies', { timeout: 20000 });
+    await page.mouse.move(5, 890); await page.waitForTimeout(200);
+    assert.equal(await card.evaluate((c) => c.lastElementChild.classList.contains('xmc-replies') || c.lastElementChild.previousElementSibling.classList.contains('xmc-replies')), true, 'comments at the bottom');
+    assert.equal(await op(), 1, 'the row stays while the comments are open');
+    // Always: back below the post, and the card is taller by the row
+    const tall = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, actionsRow: 'always' } });
+    await e.ready(tall.page);
+    const sizes = await tall.page.evaluate((i) => { const c = window.__xmc.view.cards.find((t) => t.id === i).el; return { below: !!c.querySelector(':scope > .xmc-actions'), h: c.getBoundingClientRect().height }; }, id);
+    assert.equal(sizes.below, true, 'Always: below the post');
+    assert.ok(sizes.h > before.height + 20, 'the pointing card is shorter: ' + before.height + ' vs ' + sizes.h);
+    await tall.page.close();
+  });
+}, 90000);
+
+browserTest('Pins on Bookmarks and a Media tab: one button turns the posts into narrow columns of tiles (words too) and back; a tile opens its post; a Media tab opens in pins unless you had it in columns', async (e) => {
+  const h = await e.open('/i/bookmarks/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    assert.ok(await page.locator('.xmc-col .xmc-card').count() > 5, 'cards first');
+    assert.equal(await page.locator('.xmc-pinsbtn').getAttribute('aria-pressed'), 'false');
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-ptile').length > 10, null, { timeout: 10000 });
+    const look = await page.evaluate(() => ({ cols: document.querySelectorAll('.xmc-col').length, w: document.querySelector('.xmc-col').getBoundingClientRect().width, cards: document.querySelectorAll('.xmc-col .xmc-card').length, words: document.querySelectorAll('.xmc-ptile .xmc-pin-words.only').length, colBtn: document.querySelector('.xmc-colbtn, [title^="Columns"]') }));
+    assert.ok(look.cols >= 6 && look.w >= 236 && look.w < 320, 'narrow columns: ' + JSON.stringify(look));
+    assert.equal(look.cards, 0, 'no cards');
+    assert.ok(look.words > 0, 'posts of words are tiles too');
+    assert.equal(await page.locator('.xmc-pinsbtn').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('xmc.settings')).savedPins), true, 'remembered');
+    await page.locator('.xmc-ptile .xmc-pin-pic').first().click();
+    await page.waitForFunction(() => !!window.__xmc.postView, null, { timeout: 8000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.__xmc.postView, null, { timeout: 8000 });
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-card').length > 5 && !document.querySelector('.xmc-ptile'), null, { timeout: 10000 });
+    // a profile's Media tab: pins to begin with (it was a gallery before), its own choice
+    const m = await e.open('/user/media/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+    await e.ready(m.page);
+    await m.page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-ptile').length > 5 && document.getElementById('xmc-root').classList.contains('xmc-pinmode'), null, { timeout: 10000 });
+    await m.page.locator('.xmc-pinsbtn').click();
+    await m.page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-card').length > 3 && !document.querySelector('.xmc-ptile'), null, { timeout: 10000 });
+    assert.equal(await m.page.evaluate(() => JSON.parse(localStorage.getItem('xmc.settings')).mediaPins), false);
+    await m.page.close();
+    // set by an older version: a Media tab in columns stays in columns; Bookmarks as a gallery opens in pins; the old keys go at the next save
+    const o = await e.open('/user/media/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, mediaGallery: false, savedGallery: true } });
+    await e.ready(o.page);
+    await o.page.waitForTimeout(800);
+    assert.equal(await o.page.locator('.xmc-col .xmc-ptile').count(), 0, 'columns, as it was');
+    assert.equal(await o.page.evaluate(() => window.__xmc.settings.savedPins), true, 'the gallery on Bookmarks became pins');
+    await o.page.locator('.xmc-pinsbtn').click();
+    await o.page.waitForFunction(() => !!document.querySelector('.xmc-col .xmc-ptile'), null, { timeout: 10000 });
+    assert.deepEqual(await o.page.evaluate(() => { const s = JSON.parse(localStorage.getItem('xmc.settings')); return ['mediaGallery' in s, 'savedGallery' in s, s.savedPins]; }), [false, false, true], 'the old keys are gone, the choice kept');
+    await o.page.close();
+  });
+}, 120000);
+
+browserTest('Home has the Pins button too, remembered apart from the other pages and kept on every feed tab, and a post opened from a tile leaves the view as it is', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, hideForYou: false } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    assert.equal(await page.locator('.xmc-pinsbtn').isVisible(), true, 'the button is in the bar on Home');
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-ptile').length > 10 && !document.querySelector('.xmc-col .xmc-card'), null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('xmc.settings')); return [s.homePins, !!s.savedPins, s.mediaPins !== false].join(); }), 'true,false,true', 'Home’s own choice');
+    // a tile opens its post (X's side goes to the post's page for its comments): the tiles stay
+    await page.locator('.xmc-ptile .xmc-pin-open').nth(3).click();
+    await page.waitForFunction(() => !!window.__xmc.postView, null, { timeout: 8000 });
+    await page.waitForTimeout(1500);
+    assert.ok(await page.locator('.xmc-col .xmc-ptile').count() > 10, 'still pins behind the post');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.__xmc.postView, null, { timeout: 8000 });
+    assert.ok(await page.locator('.xmc-col .xmc-ptile').count() > 10, 'still pins after');
+    // the feed tabs keep it
+    await page.locator('.xmc-tabs button:not(.on)').first().click();
+    await page.waitForTimeout(2500);
+    assert.ok(await page.locator('.xmc-col .xmc-ptile').count() > 3, 'pins on the other feed too');
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-card').length > 5 && !document.querySelector('.xmc-ptile'), null, { timeout: 10000 });
+    // a profile's posts have no button
+    const p = await e.open('/user7/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, homePins: true } });
+    await e.ready(p.page);
+    assert.equal(await p.page.locator('.xmc-pinsbtn').isVisible(), false, 'no button on a profile’s posts');
+    assert.ok(await p.page.locator('.xmc-col .xmc-card').count() > 3, 'cards there');
+    await p.page.close();
+  });
+}, 90000);
+
+browserTest('pressing Pins (or back to columns) keeps the post you were looking at at the top of the screen, not back at the start of the feed', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 30, null, { timeout: 20000 });
+    await page.mouse.move(1200, 500);
+    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(80); }
+    await page.waitForTimeout(800);
+    const firstSeen = () => page.evaluate(() => { const sc = document.querySelector('.xmc-scroller'), box = sc.getBoundingClientRect(); const t = window.__xmc.view.cards.find((c) => c.el && c.el.isConnected && c.el.getBoundingClientRect().bottom > box.top + 40); return { id: t.id, top: Math.round(t.el.getBoundingClientRect().top - box.top), st: Math.round(sc.scrollTop) }; });
+    const before = await firstSeen();
+    assert.ok(before.st > 1500, 'scrolled down: ' + before.st);
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => !!document.querySelector('.xmc-col .xmc-ptile'), null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const where = (id) => page.evaluate((i) => { const sc = document.querySelector('.xmc-scroller'), box = sc.getBoundingClientRect(); const t = window.__xmc.view.cards.find((c) => c.id === i); return t && t.el && t.el.isConnected ? Math.round(t.el.getBoundingClientRect().top - box.top) : null; }, id);
+    const inPins = await where(before.id);
+    assert.ok(inPins !== null && inPins >= 0 && inPins < 200, 'the same post near the top in Pins: ' + inPins);
+    const inPinsFirst = await firstSeen(); // (the post at the top now, in Pins)
+    await page.locator('.xmc-pinsbtn').click();
+    await page.waitForFunction(() => !document.querySelector('.xmc-ptile'), null, { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const back = await where(inPinsFirst.id);
+    assert.ok(back !== null && back >= 0 && back < 200, 'and near the top again in columns: ' + back);
+  });
+}, 90000);
+
+browserTest('at the end of the feed, the posts that arrive take the placeholders’ place without pulling the view up (seen on real X: 12 to 24 px each time)', async (e) => {
+  const h = await e.open('/home/', { width: 2400, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 20000 });
+    await page.route('**/*Timeline*', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue().catch(() => {}); }); // (X takes a moment: the placeholders are up meanwhile)
+    await page.evaluate(() => { const sc = document.querySelector('.xmc-scroller'); window.__ups = []; let last = sc.scrollTop; const f = () => { const now = sc.scrollTop; if (now < last - 1 && !window.__wheeling) window.__ups.push([Math.round(last), Math.round(now)]); last = now; if (!window.__stop) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await page.mouse.move(1200, 500);
+    let ghosts = 0;
+    for (let round = 0; round < 6; round++) {
+      await page.evaluate(() => { const sc = document.querySelector('.xmc-scroller'); sc.scrollTop = sc.scrollHeight; });
+      for (let i = 0; i < 25; i++) { await page.waitForTimeout(100); ghosts = Math.max(ghosts, await page.locator('.xmc-ghost').count()); await page.evaluate(() => { const sc = document.querySelector('.xmc-scroller'); sc.scrollTop = sc.scrollHeight; }); }
+    }
+    await page.evaluate(() => { window.__stop = true; });
+    assert.ok(ghosts > 0, 'placeholders came up while posts were on their way');
+    assert.deepEqual(await page.evaluate(() => window.__ups), [], 'never pulled up');
+  });
+}, 120000);
+
 browserTest('a press on a tab in the bar is not lost when X redraws its tabs during it (the buttons are kept, not built again), and the ring moves with the press', async (e) => {
   const h = await e.open('/home/', { width: 1700, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, hideForYou: false, keepFollowing: false, homeDefault: 'forYou' } });
   await checked(h, async () => {
@@ -7462,15 +7585,15 @@ browserTest('Library: a backup downloads the boards and the kept posts, and rest
   });
 }, 90000);
 
-browserTest('Bookmarks has the Columns / Gallery switch (its own, not the Media tab’s), and X’s History address (/i/history) is Bookmarks', async (e) => {
+browserTest('Bookmarks has the Pins button (its own choice, not the Media tab’s), and X’s History address (/i/history) is Bookmarks', async (e) => {
   const h = await e.open('/i/history', { width: 1700, height: 900, settings: { v: 12, hintSeen: true } });
   await checked(h, async () => {
     const { page } = h;
     await e.ready(page);
-    await page.waitForSelector('.xmc-galswitch:not([hidden])', { timeout: 8000 });
-    await page.click('.xmc-galswitch button[data-mode="gallery"]');
-    await page.waitForFunction(() => document.querySelectorAll('.xmc-gallery .xmc-tile').length > 0 && document.getElementById('xmc-root').classList.contains('xmc-galmode'), null, { timeout: 8000 });
-    assert.deepEqual(await page.evaluate(() => [window.__xmc.settings.savedGallery, window.__xmc.settings.mediaGallery]), [true, true]);
+    await page.waitForSelector('.xmc-pinsbtn:not([hidden])', { timeout: 8000 });
+    await page.click('.xmc-pinsbtn');
+    await page.waitForFunction(() => document.querySelectorAll('.xmc-col .xmc-ptile').length > 0 && document.getElementById('xmc-root').classList.contains('xmc-pinmode'), null, { timeout: 8000 });
+    assert.deepEqual(await page.evaluate(() => [window.__xmc.settings.savedPins, window.__xmc.settings.mediaPins, window.__xmc.settings.homePins]), [true, true, false]);
   });
 }, 90000);
 
@@ -7580,7 +7703,7 @@ browserTest('on the More to explore page the post does not fly in from its card 
     await page.waitForFunction(() => window.__xmc.view.cards.length > 20, null, { timeout: 15000 });
     // the columns scrolled so the posts after the open one sit far below where the post is shown
     await page.evaluate(() => { window.__tops = []; const look = () => { const p = document.querySelector('.xmc-view > .xmc-vpanel'); if (p) window.__tops.push(Math.round(p.getBoundingClientRect().top)); if (window.__tops.length < 30) requestAnimationFrame(look); }; requestAnimationFrame(look); });
-    const low = await page.evaluate(() => { const c = window.__xmc.view.cards.slice(0, 40).filter((t) => t.el && t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect().top]).filter(([, y]) => y > 700 && y < 1000); c[0][0].el.querySelector('.xmc-text').click(); return Math.round(c[0][1]); });
+    const low = await page.evaluate(() => { const c = window.__xmc.view.cards.slice(0, 40).filter((t) => t.el && t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect().top]).filter(([, y]) => y > 700 && y < 1040); c[0][0].el.querySelector('.xmc-text').click(); return Math.round(c[0][1]); });
     assert.ok(low > 700, 'opened from a card low on the screen');
     await page.waitForSelector('.xmc-view.xmc-explorable .xmc-explore .xmc-pin', { timeout: 8000 });
     await page.waitForTimeout(500);
