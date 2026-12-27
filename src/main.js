@@ -1224,7 +1224,8 @@
     view.memoTop = scroller.scrollTop;
     barSoon(); barSeen();
     hoverSoon();
-    if (!drawSoon) drawSoon = setTimeout(() => { drawSoon = 0; if (!root.hidden) { guard('restore', () => recycleCards(true)); guard('render', renderFeed); } }, 40); // fill blank space as it appears, not on the next tick
+    if (recycled && !refillSoon) refillSoon = requestAnimationFrame(() => { refillSoon = 0; guard('restore', () => recycleCards(true)); });
+    if (!drawSoon) drawSoon = setTimeout(() => { drawSoon = 0; if (!root.hidden) guard('render', renderFeed); }, 40); // fill blank space as it appears, not on the next tick
   }, { passive: true });
 
   // A permanent pill in X's left sidebar, shaped like its Post/Tweet button: columns on/off for this page, and the way back
@@ -2156,29 +2157,42 @@
   // (keeping its exact height, so nothing shifts) and gets them again when you scroll towards it.
   const RECYCLE_AFTER = 150; // only once this many posts are on the page
   const RECYCLE_LIVE = 300; // more than this many drawn in full: far-off ones are emptied even while the columns are moving
+  // What you are looking at comes first. It used to go through the posts in feed order with a few milliseconds a go, and only while the page moved: after a fast
+  // scroll or a jump back, the screen stayed empty until every post above it had been seen to (8 s measured in Firefox, five columns; the owner's recording, 2026-12-27).
+  // Every place is read before anything is changed (one layout, not one for each post), what is on screen is filled at once however long it takes, the
+  // rest nearest first, a little each frame until done; and posts are emptied only when nothing is left to fill.
+  let refillSoon = 0;
   function recycleCards(restoreOnly) {
     if (pinsOn() || root.hidden || (!recycled && (restoreOnly || view.cards.length < RECYCLE_AFTER))) return;
-    const vh = scroller.clientHeight, top = scroller.scrollTop, bottom = top + vh;
-    const base = scroller.getBoundingClientRect().top - top;
-    const t0 = performance.now();
-    let made = 0;
+    const vh = scroller.clientHeight, box = scroller.getBoundingClientRect().top;
+    const fill = [], empty = [];
     for (const t of view.cards) {
       const el = t.el;
       if (!el || !el.isConnected) continue;
       const gone = el.dataset.recycled === '1';
       if (!gone && restoreOnly) continue;
-      const r = el.getBoundingClientRect();
-      const y = r.top - base, y2 = r.bottom - base;
-      if (gone) {
-        if (y2 > top - 4 * vh && y < bottom + 8 * vh) { restoreCard(t, el); made++; recycled--; }
-      } else if (!restoreOnly && (y2 < top - 6 * vh || y > bottom + 10 * vh) && !cardBusy(el)) {
-        for (const v of el.querySelectorAll('video')) playObserver.unobserve(v);
-        el.style.boxSizing = 'border-box'; el.style.height = r.height + 'px'; // exact, fractions of a pixel included: hundreds of them add up
-        el.dataset.recycled = '1';
-        el.replaceChildren();
-        made++; recycled++;
-      }
+      const r = el.getBoundingClientRect(), y = r.top - box, y2 = r.bottom - box;
+      if (gone) { if (y2 > -4 * vh && y < 8 * vh) fill.push({ t, el, far: y2 < 0 ? -y2 : y > vh ? y - vh : 0 }); }
+      else if (y2 < -6 * vh || y > 10 * vh) empty.push({ el, h: r.height });
+    }
+    const t0 = performance.now();
+    fill.sort((a, b) => a.far - b.far);
+    let left = fill.length;
+    for (const { t, el, far } of fill) {
+      if (far > 0 && performance.now() - t0 > 8) break;
+      restoreCard(t, el); recycled--; left--;
+    }
+    if (left) { if (!refillSoon) refillSoon = requestAnimationFrame(() => { refillSoon = 0; guard('restore', () => recycleCards(true)); }); return; }
+    if (restoreOnly) return;
+    let made = 0;
+    for (const { el, h: high } of empty) {
       if (made >= 40 || performance.now() - t0 > 8) break; // a little at a time
+      if (cardBusy(el)) continue;
+      for (const v of el.querySelectorAll('video')) playObserver.unobserve(v);
+      el.style.boxSizing = 'border-box'; el.style.height = high + 'px'; // exact, fractions of a pixel included: hundreds of them add up
+      el.dataset.recycled = '1';
+      el.replaceChildren();
+      made++; recycled++;
     }
   }
   function restoreCard(t, el) {
@@ -2258,9 +2272,10 @@
     // space on screen right now, catch up faster (up to four batches in one go).
     const c = passCtx();
     const seeking = () => !!view.seek && !view.drawnIds.has(view.seek);
+    const reach = Date.now() - lastScrollAt < 1000 ? 5 : 2; // screens kept drawn below you: more while the page is moving, a fast scroll outran two
     for (let batch = 0; (batch < 4 || (seeking() && batch < 60)) && view.upto < f.items.length; batch++) {
       const bottom = contentBottom(), seen = scroller.scrollTop + scroller.clientHeight;
-      if (!seeking() && view.cards.length >= 8 && bottom >= seen + scroller.clientHeight * 2) break; // every column has two screens to go
+      if (!seeking() && view.cards.length >= 8 && bottom >= seen + scroller.clientHeight * reach) break; // every column has enough to go
       if (!seeking() && batch > 0 && bottom >= seen) break; // only the first batch of a tick unless there is blank space on screen
       const fresh = [];
       let scanned = 0;
@@ -2587,7 +2602,8 @@
     const fnd = findCtx(), held = !!fnd && !fnd.deep; // a search or narrowing is on: more is loaded only when asked (Read older), or for a panel being stepped through
     const all = loadingAll(f);
     if (held && !postView && !all) return;
-    const ahead = Date.now() - lastScrollAt < 4000 ? 120 : 50; // scrolling: keep about six pages waiting; reading: two or three
+    const wide = Math.max(1, Math.min(2, columns.length / 3)); // (five columns go through posts faster than three: as many screens, not as many posts)
+    const ahead = (Date.now() - lastScrollAt < 4000 ? 120 : 50) * wide; // scrolling: keep about six pages waiting; reading: two or three
     if (!all && f.items.length - view.upto > (moreWanted() ? 400 : ahead)) return; // plenty already waiting to be drawn (unless something asked for more: a page's grid, stepping near the end)
     const need = all || !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
     if (!need) return;

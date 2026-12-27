@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.6
+
+- **Scrolling fast, or back to where you were, no longer meets a blank screen.** To save memory, posts far from where you are are emptied and filled again when you come back. They were filled in feed order, a few at a time, and only while the page moved, so the ones on screen could wait for seconds (8 s measured in Firefox with five columns; now about one frame). What is on screen is filled first and at once, then the rest, nearest first; posts are emptied only when nothing is left to fill.
+- **More is ready ahead of you**: five screens are drawn below you while you scroll (two before), and with more than three columns more posts are kept waiting, as a wide screen goes through them faster.
+- Tests: a jump back to emptied posts (fails on 0.60.5).
+
 ## 0.60.5
 
 - **A Pins tile's name and picture open that account**, the way a name on a column card does (by your "Open posts and profiles" setting: a new tab by default). They did nothing before.

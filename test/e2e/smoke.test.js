@@ -2272,6 +2272,36 @@ browserTest('resting on a post starts loading its comments; pictures fade in fro
   });
 }, 90000);
 
+browserTest('going back fast to posts emptied to save memory: what is on screen is there at once, and nothing moves (it stayed blank for seconds)', async (e) => {
+  const h = await e.open('/home/', { width: 2600, height: 1200, settings: { v: 13, hintSeen: true, keysHintSeen: true, cols: 5 } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.evaluate(async () => { // down through the feed until a good many are on the page
+      const sc = document.querySelector('.xmc-scroller'), end = Date.now() + 40000;
+      while (window.__xmc.view.cards.length < 260 && Date.now() < end) { sc.scrollTop += 900; await new Promise((r) => setTimeout(r, 60)); }
+    });
+    assert.ok(await page.evaluate(() => window.__xmc.view.cards.length) >= 200, 'enough posts');
+    const r = await page.evaluate(async () => {
+      const sc = document.querySelector('.xmc-scroller'), wait = (ms) => new Promise((q) => setTimeout(q, ms));
+      sc.scrollTop = sc.scrollHeight; await wait(700);
+      for (let i = 0; i < 30; i++) { window.__xmc.recycle(false); await wait(20); }
+      const emptied = document.querySelectorAll('.xmc-card[data-recycled]').length;
+      const blank = () => { const b = sc.getBoundingClientRect(); return [...document.querySelectorAll('.xmc-card[data-recycled]')].filter((c) => { const q = c.getBoundingClientRect(); return q.bottom > b.top && q.top < b.bottom; }).length; };
+      const want = Math.round(sc.scrollHeight * 0.25);
+      sc.scrollTop = want;
+      const before = blank(), tops = [];
+      for (let i = 0; i < 4; i++) await new Promise((q) => requestAnimationFrame(q));
+      const after = blank();
+      for (let i = 0; i < 20; i++) { tops.push(sc.scrollTop); await wait(40); }
+      return { emptied, before, after, moved: Math.max(...tops) - Math.min(...tops), off: Math.abs(tops[tops.length - 1] - want) };
+    });
+    assert.ok(r.emptied > 40 && r.before > 0, 'there was something to fill: ' + JSON.stringify(r));
+    assert.equal(r.after, 0, 'nothing empty on screen a few frames later: ' + JSON.stringify(r));
+    assert.ok(r.off <= 2 && r.moved <= 2, 'the view stays put: ' + JSON.stringify(r));
+  });
+}, 120000);
+
 browserTest('near the end of what has loaded, resting on a post does not send X\u2019s page away for its comments: loading more comes first (Zen, five columns: the end came, and waited)', async (e) => {
   const h = await e.open('/home/', { width: 2400, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, cols: 5 } });
   await checked(h, async () => {
