@@ -2027,6 +2027,11 @@
     accounts: new Set(XMCSettings.handles(settings.mutedAccounts)), quoteIds: new Set(settings.mutedQuoteIds), find: findCtx(),
   });
 
+  // A card is kept painted from four screens away. Firefox moves the page by itself while its scripts are busy (X drawing a page of posts takes it a third of a
+  // second), and what had not been painted came past as empty boxes: with content-visibility alone it has only half a screen ready (the owner's recording, 2026-12-29).
+  const nearObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) e.target.classList.toggle('xmc-near', e.isIntersecting);
+  }, { root: scroller, rootMargin: '400% 0px 400% 0px' });
   // Read the real column heights once per batch (one layout pass), then spread the batch using estimates.
   function placeBatch(items) {
     if (!items.length || !columns.length) return;
@@ -2047,6 +2052,7 @@
       const g = ghostOf(columns[i]);
       if (g) columns[i].insertBefore(el, g); else columns[i].append(el);
       if (t.replyToId && settings.fetchContext) ctxObserver.observe(el);
+      nearObserver.observe(el);
       heights[i] += guess + GAP;
     }
     clearGhosts(); // (renderFeed puts them back if more are still on their way)
@@ -2272,7 +2278,7 @@
     // space on screen right now, catch up faster (up to four batches in one go).
     const c = passCtx();
     const seeking = () => !!view.seek && !view.drawnIds.has(view.seek);
-    const reach = Date.now() - lastScrollAt < 1000 ? 5 : 2; // screens kept drawn below you: more while the page is moving, a fast scroll outran two
+    const reach = Date.now() - lastScrollAt < 1000 ? 6 : 4; // screens kept drawn below you: more while the page is moving, a fast scroll outran two
     for (let batch = 0; (batch < 4 || (seeking() && batch < 60)) && view.upto < f.items.length; batch++) {
       const bottom = contentBottom(), seen = scroller.scrollTop + scroller.clientHeight;
       if (!seeking() && view.cards.length >= 8 && bottom >= seen + scroller.clientHeight * reach) break; // every column has enough to go
@@ -2603,8 +2609,10 @@
     const all = loadingAll(f);
     if (held && !postView && !all) return;
     const wide = Math.max(1, Math.min(2, columns.length / 3)); // (five columns go through posts faster than three: as many screens, not as many posts)
-    const ahead = (Date.now() - lastScrollAt < 4000 ? 120 : 50) * wide; // scrolling: keep about six pages waiting; reading: two or three
+    const ahead = (Date.now() - lastScrollAt < 4000 ? 120 : 90) * wide; // scrolling: keep about six pages waiting; reading: four or five
     if (!all && f.items.length - view.upto > (moreWanted() ? 400 : ahead)) return; // plenty already waiting to be drawn (unless something asked for more: a page's grid, stepping near the end)
+    // Not in the middle of a flick, while there is plenty to draw: every page X gets, it draws in its own hidden list, and the browser does nothing else for that long
+    if (!all && !moreWanted() && Date.now() - lastScrollAt < 250 && f.items.length - view.upto > 60 * wide) return;
     const need = all || !!(fnd && fnd.deep) || moreWanted() || (!held && scroller.scrollTop + scroller.clientHeight > contentBottom() - innerHeight * 8);
     if (!need) return;
     const now = Date.now();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.7
+
+- **A fast flick no longer runs into empty boxes, then a jump** (Firefox and Zen most of all). Firefox scrolls the page by itself while the page's scripts are busy, and X keeps them busy for a third of a second or so each time it gets more posts. Only about half a screen of posts was painted ahead, so the rest came past empty until the page caught up. Posts are now kept painted four screens each way.
+- **X is left alone in the middle of a flick** while plenty of posts are waiting, so its own work falls in the pauses; and more is loaded and drawn while you read, so there is more in hand when you scroll.
+- Tests: posts below the screen are ready to be seen, and X's list is not moved during a flick.
+
 ## 0.60.6
 
 - **Scrolling fast, or back to where you were, no longer meets a blank screen.** To save memory, posts far from where you are are emptied and filled again when you come back. They were filled in feed order, a few at a time, and only while the page moved, so the ones on screen could wait for seconds (8 s measured in Firefox with five columns; now about one frame). What is on screen is filled first and at once, then the rest, nearest first; posts are emptied only when nothing is left to fill.

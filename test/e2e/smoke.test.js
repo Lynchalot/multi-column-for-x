@@ -2302,6 +2302,35 @@ browserTest('going back fast to posts emptied to save memory: what is on screen 
   });
 }, 120000);
 
+browserTest('posts below the screen are painted well before they are reached (Firefox scrolls on while X keeps the page busy: they came past as empty boxes), and X is not asked for more in the middle of a flick', async (e) => {
+  const h = await e.open('/home/', { width: 2600, height: 1000, settings: { v: 13, hintSeen: true, keysHintSeen: true, cols: 5 } });
+  await checked(h, async () => {
+    const { page } = h;
+    await e.ready(page);
+    await page.waitForFunction(() => window.__xmc.view.cards.length >= 40, null, { timeout: 20000 });
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const sc = document.querySelector('.xmc-scroller'), top = sc.getBoundingClientRect().top, vh = sc.clientHeight;
+      const below = [...document.querySelectorAll('.xmc-card')].filter((c) => { const y = c.getBoundingClientRect().top - top; return y > vh && y < vh * 3; });
+      return { n: below.length, empty: below.filter((c) => !c.firstElementChild.checkVisibility({ contentVisibilityAuto: true })).length };
+    });
+    assert.ok(r.n >= 10, 'there are posts below the screen: ' + JSON.stringify(r));
+    assert.equal(r.empty, 0, 'all of them ready to be seen: ' + JSON.stringify(r));
+    await page.waitForFunction(() => { const v = window.__xmc.view, f = [...window.__xmc.state.feeds.values()].find((x) => x.key === v.feedKey); return f && f.items.length - v.upto > 140; }, null, { timeout: 40000 }); // (read for a while: plenty is waiting)
+    const moves = await page.evaluate(async () => {
+      const sc = document.querySelector('.xmc-scroller'); let n = 0;
+      const f = [...window.__xmc.state.feeds.values()].find((x) => x.key === window.__xmc.view.feedKey);
+      const on = () => { if (f.items.length - window.__xmc.view.upto > 100) n++; }; // (five columns: below a hundred waiting it asks, moving or not)
+      sc.scrollTop += 60; await new Promise((q) => setTimeout(q, 200));
+      addEventListener('scroll', on);
+      for (let i = 0; i < 25; i++) { sc.scrollTop += 60; await new Promise((q) => setTimeout(q, 40)); }
+      removeEventListener('scroll', on);
+      return n;
+    });
+    assert.equal(moves, 0, 'X\u2019s hidden list was left alone while the page moved');
+  });
+}, 90000);
+
 browserTest('near the end of what has loaded, resting on a post does not send X\u2019s page away for its comments: loading more comes first (Zen, five columns: the end came, and waited)', async (e) => {
   const h = await e.open('/home/', { width: 2400, height: 900, settings: { v: 13, hintSeen: true, keysHintSeen: true, cols: 5 } });
   await checked(h, async () => {
